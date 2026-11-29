@@ -1,0 +1,34 @@
+{
+  "name": "@stark-ballot/api",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./server": "./src/server/index.ts"
+  },
+  "scripts": {
+    "lint": "pnpm --dir ../.. exec oxlint apps/api",
+    "test": "pnpm --dir ../.. exec vitest run --config vitest.config.ts --project @stark-ballot/api",
+    "type-check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@aws-sdk/client-sfn": "catalog:aws-sdk",
+    "@hono/aws-lambda": "1.0.2",
+    "@stark-ballot/api-contract": "workspace:*",
+    "@stark-ballot/application": "workspace:*",
+    "@stark-ballot/aws-adapters": "workspace:*",
+    "@stark-ballot/crypto-primitives": "workspace:*",
+    "@stark-ballot/diagnostics": "workspace:*",
+    "@stark-ballot/domain": "workspace:*",
+    "@stark-ballot/node-adapters": "workspace:*",
+    "@stark-ballot/runtime-config": "workspace:*",
+    "@stark-ballot/validation": "workspace:*",
+    "@stark-ballot/verification": "workspace:*",
+    "@stark-ballot/zkvm-contract": "workspace:*",
+    "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "@aws-sdk/lib-dynamodb": "catalog:aws-sdk",
+    "@stark-ballot/test-support": "workspace:*",
+    "vitest": "catalog:testing"
+  }
+}

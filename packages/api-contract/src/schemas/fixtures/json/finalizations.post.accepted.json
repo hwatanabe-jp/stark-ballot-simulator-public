@@ -1,0 +1,10 @@
+{
+  "data": {
+    "status": "pending",
+    "finalizationId": "mock-finalization-001",
+    "queuedAtMs": 1730000000000
+  },
+  "meta": {
+    "requestId": "fixture-request-id"
+  }
+}

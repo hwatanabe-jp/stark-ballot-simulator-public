@@ -1,0 +1,315 @@
+import { getVoteAttemptLimiter, getVoteRateLimiter } from '@stark-ballot/aws-adapters/rate-limit/voteRateLimit';
+import {
+  type DynamoServerRateLimiter,
+  type GlobalLimitResult,
+  type ZkVmRateLimitResult,
+  createDynamoServerAttemptLimiter,
+  createDynamoServerRateLimiter,
+} from '@stark-ballot/aws-adapters/rate-limit/dynamoRateLimit';
+import { getSessionCreateRateLimiter } from '@stark-ballot/aws-adapters/rate-limit/sessionCreateRateLimit';
+import { getFinalizeCancelRateLimiter } from '@stark-ballot/aws-adapters/rate-limit/finalizeCancelRateLimit';
+import { RateLimitStoreError } from '@stark-ballot/aws-adapters/rate-limit/dynamoRateLimitStore';
+import { ErrorCode } from '@stark-ballot/api-contract/errors/apiErrors';
+import { errorResponse } from '../../http/response';
+import { logger } from '@stark-ballot/diagnostics/logger';
+import { hashIpForLogging } from '@stark-ballot/diagnostics/logging';
+import { omitUndefinedProperties } from '@stark-ballot/validation/definedProperties';
+import type { ResolvedRuntimeProfile } from '@stark-ballot/runtime-config/env/runtimeProfile';
+
+type MaybePromise<T> = T | Promise<T>;
+type VoteLimiter = {
+  check: (ipAddress: string) => MaybePromise<{ allowed: boolean; remaining: number; retryAfter?: number }>;
+  record: (ipAddress: string) => MaybePromise<void>;
+  consume?: (ipAddress: string) => MaybePromise<{ allowed: boolean; remaining: number; retryAfter?: number }>;
+};
+type VoteAttemptLimiter = {
+  consume: (ipAddress: string) => MaybePromise<{ allowed: boolean; remaining: number; retryAfter?: number }>;
+};
+type SessionCreateLimiter = {
+  consume: (ipAddress: string) => MaybePromise<{ allowed: boolean; remaining: number; retryAfter?: number }>;
+};
+type FinalizeLimiter = Pick<
+  DynamoServerRateLimiter,
+  'checkZkVmRateLimit' | 'checkGlobalLimit' | 'recordZkVmExecution' | 'incrementGlobalCount'
+>;
+type FinalizeAttemptLimiter = Pick<DynamoServerRateLimiter, 'consumeZkVmExecution'>;
+type FinalizeRecorder = Pick<DynamoServerRateLimiter, 'recordZkVmExecution' | 'incrementGlobalCount'>;
+
+/**
+ * Vote rate limit result data.
+ */
+interface VoteRateLimitContext {
+  clientIp: string;
+}
+
+/**
+ * Session-create rate limit result data.
+ */
+interface SessionCreateRateLimitContext {
+  clientIp: string;
+}
+
+/**
+ * Finalize-cancel rate limit result data.
+ */
+interface FinalizeCancelRateLimitContext {
+  clientIp: string;
+}
+
+/**
+ * Finalize rate limit result data.
+ */
+export interface FinalizeRateLimitContext {
+  clientIp: string;
+  rateLimiter: FinalizeRecorder | null;
+}
+
+let finalizeRateLimiterInstance: FinalizeLimiter | null = null;
+let finalizeAttemptLimiterInstance: FinalizeAttemptLimiter | null = null;
+
+function shouldAllowUnknownClientIp(profile: ResolvedRuntimeProfile): boolean {
+  return profile.rateLimit.allowUnknownClientIp;
+}
+
+function resolveClientIp(profile: ResolvedRuntimeProfile, clientIp?: string | null): string | null {
+  if (clientIp && clientIp.trim().length > 0) {
+    return clientIp.trim();
+  }
+  return shouldAllowUnknownClientIp(profile) ? '0.0.0.0' : null;
+}
+
+function handleRateLimitError(error: unknown): Response {
+  let errorPayload: Record<string, unknown>;
+  if (error instanceof RateLimitStoreError) {
+    const cause = error.cause;
+    const causeMessage = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : undefined;
+    errorPayload = {
+      operation: error.operation,
+      ...(causeMessage ? { cause: causeMessage } : {}),
+    };
+  } else {
+    errorPayload = {
+      message: error instanceof Error ? error.message : typeof error === 'string' ? error : 'unknown_error',
+    };
+  }
+  logger.error('rate limit storage error', {
+    event: 'rate_limit_error',
+    rate_limit: { hit: false, reason: 'storage_error' },
+    error: errorPayload,
+  });
+  return errorResponse(ErrorCode.GLOBAL_LIMIT_EXCEEDED, { reason: 'rate_limit_unavailable' });
+}
+
+async function enforceAttemptRateLimit(
+  profile: ResolvedRuntimeProfile,
+  clientIp: string | null | undefined,
+  limiter: VoteAttemptLimiter,
+  reason: 'vote_attempt' | 'session_create' | 'finalize_cancel',
+): Promise<{ clientIp: string } | Response> {
+  const resolvedClientIp = resolveClientIp(profile, clientIp);
+  if (!resolvedClientIp) {
+    return errorResponse(ErrorCode.INVALID_REQUEST, { reason: 'client_ip_missing' });
+  }
+  try {
+    const rateResult = await limiter.consume(resolvedClientIp);
+    if (!rateResult.allowed) {
+      logger.warn('rate limit exceeded', {
+        event: 'rate_limit_hit',
+        rate_limit: {
+          hit: true,
+          reason,
+          ip_hash: hashIpForLogging(resolvedClientIp),
+        },
+      });
+      return errorResponse(
+        ErrorCode.GLOBAL_LIMIT_EXCEEDED,
+        omitUndefinedProperties({ retryAfter: rateResult.retryAfter }),
+      );
+    }
+    return { clientIp: resolvedClientIp };
+  } catch (error) {
+    return handleRateLimitError(error);
+  }
+}
+
+/**
+ * Enforce vote submission rate limits.
+ */
+export async function enforceVoteRateLimit(
+  profile: ResolvedRuntimeProfile,
+  clientIp?: string | null,
+  limiter: VoteAttemptLimiter = getVoteAttemptLimiter(profile),
+): Promise<VoteRateLimitContext | Response> {
+  return enforceAttemptRateLimit(profile, clientIp, limiter, 'vote_attempt');
+}
+
+/**
+ * Enforce session creation rate limits.
+ */
+export async function enforceSessionCreateRateLimit(
+  profile: ResolvedRuntimeProfile,
+  clientIp?: string | null,
+  limiter: SessionCreateLimiter = getSessionCreateRateLimiter(profile),
+): Promise<SessionCreateRateLimitContext | Response> {
+  return enforceAttemptRateLimit(profile, clientIp, limiter, 'session_create');
+}
+
+/**
+ * Enforce finalize-cancel rate limits.
+ */
+export async function enforceFinalizeCancelRateLimit(
+  profile: ResolvedRuntimeProfile,
+  clientIp?: string | null,
+  limiter: VoteAttemptLimiter = getFinalizeCancelRateLimiter(profile),
+): Promise<FinalizeCancelRateLimitContext | Response> {
+  return enforceAttemptRateLimit(profile, clientIp, limiter, 'finalize_cancel');
+}
+
+/**
+ * Consume vote rate limits after validation succeeds.
+ */
+export async function consumeVoteRateLimit(
+  profile: ResolvedRuntimeProfile,
+  clientIp: string,
+  limiter: VoteLimiter = getVoteRateLimiter(profile),
+): Promise<Response | null> {
+  try {
+    const rateResult =
+      typeof limiter.consume === 'function' ? await limiter.consume(clientIp) : await limiter.check(clientIp);
+    if (!rateResult.allowed) {
+      logger.warn('rate limit exceeded', {
+        event: 'rate_limit_hit',
+        rate_limit: {
+          hit: true,
+          reason: 'vote_consume',
+          ip_hash: hashIpForLogging(clientIp),
+        },
+      });
+      return errorResponse(
+        ErrorCode.GLOBAL_LIMIT_EXCEEDED,
+        omitUndefinedProperties({ retryAfter: rateResult.retryAfter }),
+      );
+    }
+    if (typeof limiter.consume !== 'function') {
+      await limiter.record(clientIp);
+    }
+    return null;
+  } catch (error) {
+    return handleRateLimitError(error);
+  }
+}
+
+function ensureRateLimitNextAvailableAt(result: ZkVmRateLimitResult): string {
+  if (!result.nextAvailableAt) {
+    throw new Error('Rate limiter missing nextAvailableAt for blocked IP');
+  }
+  return result.nextAvailableAt;
+}
+
+function ensureGlobalLimitRetryAfter(result: GlobalLimitResult): number {
+  if (result.retryAfter === undefined) {
+    throw new Error('Rate limiter missing retryAfter for global limit');
+  }
+  return result.retryAfter;
+}
+
+/**
+ * Enforce finalize rate limits (zkVM execution + global limits).
+ */
+export async function enforceFinalizeRateLimit(
+  profile: ResolvedRuntimeProfile,
+  clientIp?: string | null,
+  options: { rateLimiter?: FinalizeLimiter; attemptLimiter?: FinalizeAttemptLimiter } = {},
+): Promise<FinalizeRateLimitContext | Response> {
+  const resolvedClientIp = resolveClientIp(profile, clientIp);
+  if (!resolvedClientIp) {
+    return errorResponse(ErrorCode.INVALID_REQUEST, { reason: 'client_ip_missing' });
+  }
+  if (profile.rateLimit.store === 'memory') {
+    return { clientIp: resolvedClientIp, rateLimiter: null };
+  }
+  const rateLimiter = options.rateLimiter ?? (finalizeRateLimiterInstance ??= createDynamoServerRateLimiter(profile));
+  const attemptLimiter =
+    options.attemptLimiter ?? (finalizeAttemptLimiterInstance ??= createDynamoServerAttemptLimiter(profile));
+
+  try {
+    const attemptRateLimit = await attemptLimiter.consumeZkVmExecution(resolvedClientIp);
+    if (!attemptRateLimit.allowed) {
+      logger.warn('rate limit exceeded', {
+        event: 'rate_limit_hit',
+        rate_limit: {
+          hit: true,
+          reason: 'zkvm_attempt',
+          ip_hash: hashIpForLogging(resolvedClientIp),
+        },
+      });
+      return errorResponse(ErrorCode.ZKVM_RATE_LIMIT_EXCEEDED, {
+        nextAvailableAt: ensureRateLimitNextAvailableAt(attemptRateLimit),
+        remainingExecutions: attemptRateLimit.remainingExecutions,
+      });
+    }
+
+    const ipRateLimit = await rateLimiter.checkZkVmRateLimit(resolvedClientIp);
+    if (!ipRateLimit.allowed) {
+      logger.warn('rate limit exceeded', {
+        event: 'rate_limit_hit',
+        rate_limit: {
+          hit: true,
+          reason: 'zkvm_ip',
+          ip_hash: hashIpForLogging(resolvedClientIp),
+        },
+      });
+      return errorResponse(ErrorCode.ZKVM_RATE_LIMIT_EXCEEDED, {
+        nextAvailableAt: ensureRateLimitNextAvailableAt(ipRateLimit),
+        remainingExecutions: ipRateLimit.remainingExecutions,
+      });
+    }
+
+    const dailyLimit = await rateLimiter.checkGlobalLimit('daily');
+    if (!dailyLimit.allowed) {
+      logger.warn('rate limit exceeded', {
+        event: 'rate_limit_hit',
+        rate_limit: {
+          hit: true,
+          reason: 'global_daily',
+          ip_hash: hashIpForLogging(resolvedClientIp),
+        },
+      });
+      return errorResponse(ErrorCode.GLOBAL_LIMIT_EXCEEDED, {
+        ...omitUndefinedProperties({ retryAfter: ensureGlobalLimitRetryAfter(dailyLimit) }),
+      });
+    }
+
+    const hourlyLimit = await rateLimiter.checkGlobalLimit('hourly');
+    if (!hourlyLimit.allowed) {
+      logger.warn('rate limit exceeded', {
+        event: 'rate_limit_hit',
+        rate_limit: {
+          hit: true,
+          reason: 'global_hourly',
+          ip_hash: hashIpForLogging(resolvedClientIp),
+        },
+      });
+      return errorResponse(ErrorCode.GLOBAL_LIMIT_EXCEEDED, {
+        ...omitUndefinedProperties({ retryAfter: ensureGlobalLimitRetryAfter(hourlyLimit) }),
+      });
+    }
+
+    return { clientIp: resolvedClientIp, rateLimiter };
+  } catch (error) {
+    return handleRateLimitError(error);
+  }
+}
+
+/**
+ * Record finalize rate limit usage after successful processing.
+ */
+export async function recordFinalizeRateLimit(rateLimiter: FinalizeRecorder | null, clientIp: string): Promise<void> {
+  if (!rateLimiter) {
+    return;
+  }
+
+  await rateLimiter.recordZkVmExecution(clientIp);
+  await rateLimiter.incrementGlobalCount('daily');
+  await rateLimiter.incrementGlobalCount('hourly');
+}

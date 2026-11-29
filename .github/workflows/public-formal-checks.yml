@@ -1,0 +1,67 @@
+name: Public Formal Checks
+
+on:
+  push:
+    branches: [main]
+    paths: &formal_paths
+      - 'formal/**'
+      - 'docs/formal/**'
+      - 'packages/verification/src/verification/**'
+      - 'packages/verification/src/merkle/**'
+      - 'packages/zkvm-contract/src/zkvm/**'
+      - 'packages/merkle/src/**'
+      - 'apps/web/src/routes/verify/**'
+      - 'zkvm/contract-core/src/encoding.rs'
+      - 'zkvm/contract-core/src/bitmap.rs'
+      - 'zkvm/contract-core/src/domain.rs'
+      - 'zkvm/contract-core/src/types.rs'
+      - 'zkvm/contract-core/src/inclusion_proof.rs'
+      - 'zkvm/contract-core/src/formal_vector_test_support.rs'
+      - 'zkvm/methods/guest/src/main.rs'
+      - 'zkvm/methods/guest/src/tally.rs'
+      - 'scripts/formal/**'
+      - 'scripts/formal/formal-report.test.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/actions/setup-node-pnpm/**'
+      - '.github/workflows/public-formal-checks.yml'
+  pull_request:
+    branches: [main]
+    paths: *formal_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '26'
+
+jobs:
+  formal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node and pnpm
+        uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Build Lean workspace
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1.7.1
+        with:
+          lake-package-directory: formal
+          auto-config: false
+          build: true
+          test: false
+          lint: false
+          use-mathlib-cache: false
+
+      - name: Verify formal report and generated vectors
+        run: pnpm formal:verify

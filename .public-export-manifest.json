@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "sourceSha": "5def93130298f4379d09b3b8e208691e95e6c034",
+  "generatedAt": "2026-11-29T07:47:05.053Z",
+  "copiedFileCount": 1249,
+  "generatedFiles": [
+    ".github/workflows/public-cli-tests.yml",
+    ".github/workflows/public-core-checks.yml",
+    ".github/workflows/public-docs-checks.yml",
+    ".github/workflows/public-formal-checks.yml",
+    ".github/workflows/public-rust-checks.yml",
+    ".github/workflows/public-security-scan.yml",
+    ".github/workflows/public-ui-mock-e2e.yml",
+    ".public-export-manifest.json",
+    ".public-repository",
+    "docs/PUBLIC_REPOSITORY.md"
+  ],
+  "transformedFiles": [
+    "catalog-info.yaml",
+    "package.json",
+    "packages/deployment-authority/deployment-targets.json",
+    "scripts/README.md",
+    "scripts/security/README.md",
+    "scripts/tests/README.md",
+    "tests/e2e/README.md"
+  ]
+}

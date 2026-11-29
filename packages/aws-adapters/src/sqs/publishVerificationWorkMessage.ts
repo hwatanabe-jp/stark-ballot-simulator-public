@@ -1,0 +1,62 @@
+import { sendWorkMessage } from './send-work-message';
+import { SQSClient } from '@aws-sdk/client-sqs';
+import {
+  VERIFICATION_WORK_RECORD_TYPE,
+  parseVerificationWorkMessage,
+  type VerificationWorkMessage,
+} from '@stark-ballot/aws-adapters/sqs/verificationWorkMessage';
+import { emitCanonicalEvent } from '@stark-ballot/diagnostics/canonicalEvents';
+import { hashSessionIdForLogging } from '@stark-ballot/diagnostics/logging';
+import type { ResolvedRuntimeProfile } from '@stark-ballot/runtime-config/env/runtimeProfile';
+
+let sqsClient: SQSClient | null = null;
+
+function getSqsClient(region: string): SQSClient {
+  if (!sqsClient) {
+    sqsClient = new SQSClient({ region });
+  }
+  return sqsClient;
+}
+
+export function setVerificationSqsClient(client: SQSClient | null): void {
+  sqsClient = client;
+}
+
+export async function publishVerificationWorkMessage(
+  profile: ResolvedRuntimeProfile,
+  message: Omit<VerificationWorkMessage, 'recordType'>,
+): Promise<void> {
+  const correlation = {
+    session_id_hash: hashSessionIdForLogging(message.sessionId),
+    finalization_id: message.finalizationId,
+  } as const;
+
+  try {
+    if (profile.external.kind !== 'aws') {
+      throw new Error('Verification work publication requires a target AWS runtime profile.');
+    }
+    const queueUrl = profile.external.asyncRuntime.verificationWorkQueueUrl;
+    const payload = JSON.stringify(
+      parseVerificationWorkMessage({
+        recordType: VERIFICATION_WORK_RECORD_TYPE,
+        ...message,
+      }),
+    );
+    const messageId = await sendWorkMessage(getSqsClient(profile.external.region), queueUrl, payload);
+    emitCanonicalEvent({
+      event: 'queue_publish',
+      queue: 'verification',
+      result: 'succeeded',
+      sqs_message_id: messageId,
+      ...correlation,
+    });
+  } catch (error) {
+    emitCanonicalEvent({
+      event: 'queue_publish',
+      queue: 'verification',
+      result: 'failed',
+      ...correlation,
+    });
+    throw error;
+  }
+}

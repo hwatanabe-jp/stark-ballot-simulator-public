@@ -1,0 +1,8 @@
+{
+  "bitmapSeed": "0x4242424242424242424242424242424242424242424242424242424242424242",
+  "schema": "stark-ballot.included_bitmap",
+  "version": "1.0",
+  "treeSize": 8,
+  "includedBitmapRoot": "0x7405d400ab4f6c27452906bd863ee1bc5ed7b2d81e381b29c5097245787d22f9",
+  "includedBitmap": [true, true, true, true, true, true, true, true]
+}

@@ -1,0 +1,5 @@
+{
+  "extends": "../../tooling/tsconfig/playwright.json",
+  "include": ["../../playwright.config.ts", "**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules", "**/node_modules/**"]
+}

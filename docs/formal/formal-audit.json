@@ -1,0 +1,433 @@
+{
+  "schema": "stark-ballot:formal-audit|v1",
+  "reportPath": "docs/formal/formal-report.json",
+  "proofHygiene": {
+    "scannedLeanFiles": 9,
+    "forbiddenTokens": ["sorry", "axiom", "admit", "unsafe"],
+    "allowedCoreAxioms": ["propext", "Quot.sound", "Classical.choice"],
+    "allowedNativeDecideSources": [],
+    "allowedNativeDecideDependencyPrefixes": []
+  },
+  "theoremStatements": [
+    {
+      "name": "excluded_zero_implies_no_slot_loss",
+      "source": "formal/StarkBallotFormal/JournalCounts.lean",
+      "statementSha256": "1c008a20a7912010ac6ed87bb9e0a6039b1e89c82c425c213c208473821fcf7e"
+    },
+    {
+      "name": "slot_partition_total",
+      "source": "formal/StarkBallotFormal/JournalCounts.lean",
+      "statementSha256": "5ca92e8b9610d840a4b9273c13274ccd0998b56b2337c722c7e9135b8fc4a9f2"
+    },
+    {
+      "name": "fully_verified_implies_all_required_success",
+      "source": "formal/StarkBallotFormal/VerificationSummary.lean",
+      "statementSha256": "56969e28255831a2c0c0079bdaf51bafa6cea3ea408a8b1e3860c9d7bc9d1ea0"
+    },
+    {
+      "name": "fully_verified_implies_no_unknown_checks",
+      "source": "formal/StarkBallotFormal/VerificationSummary.lean",
+      "statementSha256": "0eff43519ee5f6825ee07b8954940d69f8d1b8be5288ae6bd5d35bc311eea2b6"
+    },
+    {
+      "name": "fully_verified_implies_required_roles_success",
+      "source": "formal/StarkBallotFormal/VerificationSummary.lean",
+      "statementSha256": "778ff8dc546910d2e776881bdd57bb6dcc65318345a9c2192146056adefab4d4"
+    },
+    {
+      "name": "canonical_vote_order_total",
+      "source": "formal/StarkBallotFormal/InputCommitment.lean",
+      "statementSha256": "d1a320dc481f70a05c0aebf90d3ff2baa15634fb2c77cd66de39ef8a1a9b7f5a"
+    },
+    {
+      "name": "canonical_encoding_permutation_invariant",
+      "source": "formal/StarkBallotFormal/InputCommitment.lean",
+      "statementSha256": "5f5066cee106752787b3d3a50904e32dadc65864c59d580dbad6f29d96256a38"
+    },
+    {
+      "name": "bitmap_status_leaf_count",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "statementSha256": "6847ad645925d993b703b1b3cea4aee3f7c295840db3a7deb98ee70b567b81d6"
+    },
+    {
+      "name": "bitmap_status_leaf_at",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "statementSha256": "94e848577c6271afbf292d819fc30c2e178ffae7b88e2fe63daf5af582e7548b"
+    },
+    {
+      "name": "bitmap_address_binds_kind_and_index",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "statementSha256": "e6111c1751516782a941c4d5915e87539bc7ab052a2d7852ceb2fb44edfbde6f"
+    },
+    {
+      "name": "bitmap_leaf_preimage_binds_fields",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "statementSha256": "34483f4b8a9a94c2ab2c1e344fc1023804252add3035d44f1a9c8a3b25840471"
+    },
+    {
+      "name": "pair_bitmap_trees_preserves_slots",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "statementSha256": "734d3b22fa371888a0d544dc7dde8044ed08fe9296a84cb8ca6ee22c92ae323b"
+    },
+    {
+      "name": "reduce_bitmap_trees_singleton",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "statementSha256": "e7d67bcfef8fb9550bc740db749f7fcf2fded27459db6174de261fb813457710"
+    },
+    {
+      "name": "bitmap_tree_preserves_leaf_order",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "statementSha256": "3d65cce8873a02b6bb8d3f418d9907e52c8150027c012b1f49003af7642a3710"
+    },
+    {
+      "name": "bitmap_proof_reconstructs_root",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "statementSha256": "ca495fb552f171f77a7f74b4a979494b5238220526ce87f50bd72cc72d09c94c"
+    },
+    {
+      "name": "bitmap_proof_selects_slot",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "statementSha256": "431236d7ef173315f9875b6f2e8663bab9a9384c852d0fcedec8f540cd250623"
+    },
+    {
+      "name": "bitmap_status_opening_locality",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "statementSha256": "e6ca9e05f7f220ed497bbed5a1c401b2d65f478d46ef9e908da55606eb973088"
+    },
+    {
+      "name": "accepted_votes_count_tally",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "statementSha256": "3004ae5a8cb5a3fe3046f7d1ef9e4c20e52de56e20ff10f55b609740aed4c67a"
+    },
+    {
+      "name": "acceptVote_increments_selected_candidate",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "statementSha256": "7487546e16cabfbb1381d419c33ff75d89efab97d15c53de2c5df5ecd1b49460"
+    },
+    {
+      "name": "valid_votes_count_accepted",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "statementSha256": "21f84621951fcb6f557ac4975d3534c8e86fcf669a0f466e3ec5ec465c454933"
+    },
+    {
+      "name": "rejected_records_classification",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "statementSha256": "c752abcc6ab02055f54c309928b87c3dc703b994bcd637a59050489161bf3748"
+    },
+    {
+      "name": "duplicate_index_rejected_before_marking",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "statementSha256": "c740a667be88bdc289d9707485e1629ae42e8eddd652af6acc46b9d8ca5dabdf"
+    },
+    {
+      "name": "invalid_choice_marks_seen_slot",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "statementSha256": "cf02806c13b2f56dde10dc7387e96e4b9b104f5cad7e583eed3cb8910c3dc4ae"
+    },
+    {
+      "name": "invalid_inclusion_reserves_commitment",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "statementSha256": "338f7024bbe4d80bf2c0a235a2aaa82d0c117bc7f0d42429089322ce9fcc397c"
+    },
+    {
+      "name": "processVotes_fold_invariant",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "statementSha256": "8728fb8903465911117288e87df82ea912ef4efa96f57f9d3d41304173f99170"
+    },
+    {
+      "name": "processVotes_seen_indices_length_le_treeSize",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "statementSha256": "1f4d2f0773358755469354021fccb6e904f387bfa265d0886c8f3272c466e064"
+    },
+    {
+      "name": "zero_exclusion_guest_model_complete",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "statementSha256": "4d5246d3566ec84a456c4429c12ebe66d600313fd6c53d935dcdd109543b117f"
+    },
+    {
+      "name": "no_overflow_under_guest_bounds",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "statementSha256": "c1529701d6732cdcbceb04e24d809406dbdc67d492f3f77b1504dfaa6d85a2aa"
+    }
+  ],
+  "theoremDependencies": [
+    {
+      "name": "excluded_zero_implies_no_slot_loss",
+      "source": "formal/StarkBallotFormal/JournalCounts.lean",
+      "qualifiedName": "StarkBallotFormal.excluded_zero_implies_no_slot_loss",
+      "coreAxiomDependencies": ["Classical.choice", "Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "118dbe3070706ccab3cf3c2b619838c8b87613556f4cb9e0b80a8c874e29f1d8"
+    },
+    {
+      "name": "slot_partition_total",
+      "source": "formal/StarkBallotFormal/JournalCounts.lean",
+      "qualifiedName": "StarkBallotFormal.slot_partition_total",
+      "coreAxiomDependencies": ["Classical.choice", "Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "118dbe3070706ccab3cf3c2b619838c8b87613556f4cb9e0b80a8c874e29f1d8"
+    },
+    {
+      "name": "fully_verified_implies_all_required_success",
+      "source": "formal/StarkBallotFormal/VerificationSummary.lean",
+      "qualifiedName": "StarkBallotFormal.fully_verified_implies_all_required_success",
+      "coreAxiomDependencies": ["propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "2fdde033ad6022b1ff24160f2b157bebd2d3d49406f7d6ab0b818ab004b53d76"
+    },
+    {
+      "name": "fully_verified_implies_no_unknown_checks",
+      "source": "formal/StarkBallotFormal/VerificationSummary.lean",
+      "qualifiedName": "StarkBallotFormal.fully_verified_implies_no_unknown_checks",
+      "coreAxiomDependencies": ["propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "2fdde033ad6022b1ff24160f2b157bebd2d3d49406f7d6ab0b818ab004b53d76"
+    },
+    {
+      "name": "fully_verified_implies_required_roles_success",
+      "source": "formal/StarkBallotFormal/VerificationSummary.lean",
+      "qualifiedName": "StarkBallotFormal.fully_verified_implies_required_roles_success",
+      "coreAxiomDependencies": ["propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "2fdde033ad6022b1ff24160f2b157bebd2d3d49406f7d6ab0b818ab004b53d76"
+    },
+    {
+      "name": "canonical_vote_order_total",
+      "source": "formal/StarkBallotFormal/InputCommitment.lean",
+      "qualifiedName": "StarkBallotFormal.canonical_vote_order_total",
+      "coreAxiomDependencies": ["propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "2fdde033ad6022b1ff24160f2b157bebd2d3d49406f7d6ab0b818ab004b53d76"
+    },
+    {
+      "name": "canonical_encoding_permutation_invariant",
+      "source": "formal/StarkBallotFormal/InputCommitment.lean",
+      "qualifiedName": "StarkBallotFormal.canonical_encoding_permutation_invariant",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "bitmap_status_leaf_count",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "qualifiedName": "StarkBallotFormal.bitmap_status_leaf_count",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "bitmap_status_leaf_at",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "qualifiedName": "StarkBallotFormal.bitmap_status_leaf_at",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "bitmap_address_binds_kind_and_index",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "qualifiedName": "StarkBallotFormal.bitmap_address_binds_kind_and_index",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "bitmap_leaf_preimage_binds_fields",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "qualifiedName": "StarkBallotFormal.bitmap_leaf_preimage_binds_fields",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "pair_bitmap_trees_preserves_slots",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "qualifiedName": "StarkBallotFormal.pair_bitmap_trees_preserves_slots",
+      "coreAxiomDependencies": ["propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "2fdde033ad6022b1ff24160f2b157bebd2d3d49406f7d6ab0b818ab004b53d76"
+    },
+    {
+      "name": "reduce_bitmap_trees_singleton",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "qualifiedName": "StarkBallotFormal.reduce_bitmap_trees_singleton",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "bitmap_tree_preserves_leaf_order",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "qualifiedName": "StarkBallotFormal.bitmap_tree_preserves_leaf_order",
+      "coreAxiomDependencies": ["propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "2fdde033ad6022b1ff24160f2b157bebd2d3d49406f7d6ab0b818ab004b53d76"
+    },
+    {
+      "name": "bitmap_proof_reconstructs_root",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "qualifiedName": "StarkBallotFormal.bitmap_proof_reconstructs_root",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "bitmap_proof_selects_slot",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "qualifiedName": "StarkBallotFormal.bitmap_proof_selects_slot",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "bitmap_status_opening_locality",
+      "source": "formal/StarkBallotFormal/BitmapMerkle.lean",
+      "qualifiedName": "StarkBallotFormal.bitmap_status_opening_locality",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "accepted_votes_count_tally",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "qualifiedName": "StarkBallotFormal.accepted_votes_count_tally",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "acceptVote_increments_selected_candidate",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "qualifiedName": "StarkBallotFormal.acceptVote_increments_selected_candidate",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "valid_votes_count_accepted",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "qualifiedName": "StarkBallotFormal.valid_votes_count_accepted",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "rejected_records_classification",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "qualifiedName": "StarkBallotFormal.rejected_records_classification",
+      "coreAxiomDependencies": ["propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "2fdde033ad6022b1ff24160f2b157bebd2d3d49406f7d6ab0b818ab004b53d76"
+    },
+    {
+      "name": "duplicate_index_rejected_before_marking",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "qualifiedName": "StarkBallotFormal.duplicate_index_rejected_before_marking",
+      "coreAxiomDependencies": ["propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "2fdde033ad6022b1ff24160f2b157bebd2d3d49406f7d6ab0b818ab004b53d76"
+    },
+    {
+      "name": "invalid_choice_marks_seen_slot",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "qualifiedName": "StarkBallotFormal.invalid_choice_marks_seen_slot",
+      "coreAxiomDependencies": ["Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "a734f8f7a30265275665cc90513488db62255abd95d3cdfc20d0aef0563e3f98"
+    },
+    {
+      "name": "invalid_inclusion_reserves_commitment",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "qualifiedName": "StarkBallotFormal.invalid_inclusion_reserves_commitment",
+      "coreAxiomDependencies": ["propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "2fdde033ad6022b1ff24160f2b157bebd2d3d49406f7d6ab0b818ab004b53d76"
+    },
+    {
+      "name": "processVotes_fold_invariant",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "qualifiedName": "StarkBallotFormal.processVotes_fold_invariant",
+      "coreAxiomDependencies": ["Classical.choice", "Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "118dbe3070706ccab3cf3c2b619838c8b87613556f4cb9e0b80a8c874e29f1d8"
+    },
+    {
+      "name": "processVotes_seen_indices_length_le_treeSize",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "qualifiedName": "StarkBallotFormal.processVotes_seen_indices_length_le_treeSize",
+      "coreAxiomDependencies": ["Classical.choice", "Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "118dbe3070706ccab3cf3c2b619838c8b87613556f4cb9e0b80a8c874e29f1d8"
+    },
+    {
+      "name": "zero_exclusion_guest_model_complete",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "qualifiedName": "StarkBallotFormal.zero_exclusion_guest_model_complete",
+      "coreAxiomDependencies": ["Classical.choice", "Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "118dbe3070706ccab3cf3c2b619838c8b87613556f4cb9e0b80a8c874e29f1d8"
+    },
+    {
+      "name": "no_overflow_under_guest_bounds",
+      "source": "formal/StarkBallotFormal/GuestModel.lean",
+      "qualifiedName": "StarkBallotFormal.no_overflow_under_guest_bounds",
+      "coreAxiomDependencies": ["Classical.choice", "Quot.sound", "propext"],
+      "nativeDecideAxiomCount": 0,
+      "nativeDecideAxiomSha256": null,
+      "dependencySetSha256": "118dbe3070706ccab3cf3c2b619838c8b87613556f4cb9e0b80a8c874e29f1d8"
+    }
+  ],
+  "generatedVectorArtifacts": [
+    {
+      "path": "docs/formal/generated-vectors/verification-summary-cases.json",
+      "sha256": "fb3073697a8dde982622067d71717d0c02fa949005e4535c930c7404afdf224c"
+    },
+    {
+      "path": "docs/formal/generated-vectors/verification-display-cases.json",
+      "sha256": "f41812cf5f9adc8d8ff35421a137c38084ca1e5a1db53e375856e2122f4ae8fc"
+    },
+    {
+      "path": "docs/formal/generated-vectors/check-definitions.json",
+      "sha256": "8cf0cf53d633c639aca5a7b3fccc672ad640498d01cc85594c1aaa0411abb674"
+    },
+    {
+      "path": "docs/formal/generated-vectors/input-commitment-cases.json",
+      "sha256": "c0a13f5c4e80995b14a79e156bde002f755e6a76358009a451cc65f149257e15"
+    },
+    {
+      "path": "docs/formal/generated-vectors/bitmap-cases.json",
+      "sha256": "78ea5c67e35d1d29e201a13c4480ec709612370a91112ebc958a6e0c75a51b76"
+    },
+    {
+      "path": "docs/formal/generated-vectors/guest-model-cases.json",
+      "sha256": "0ede199189d2eb9629e6409be8fbafec75d0cf7cf136efd3ac156934c66c954d"
+    }
+  ]
+}

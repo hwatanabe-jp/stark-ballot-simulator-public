@@ -1,0 +1,909 @@
+{
+  "MIT": [
+    {
+      "name": "@apidevtools/json-schema-ref-parser",
+      "versions": ["16.0.3"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@apidevtools+json-schema-ref-parser@16.0.3_@types+json-schema@7.0.15/node_modules/@apidevtools/json-schema-ref-parser"
+      ],
+      "license": "MIT",
+      "author": "JonLuca DeCaro",
+      "homepage": "https://apidevtools.com/json-schema-ref-parser/",
+      "description": "Parse, Resolve, and Dereference JSON Schema $ref pointers"
+    },
+    {
+      "name": "@apidevtools/openapi-schemas",
+      "versions": ["2.1.0"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@apidevtools+openapi-schemas@2.1.0/node_modules/@apidevtools/openapi-schemas"
+      ],
+      "license": "MIT",
+      "author": "James Messinger",
+      "homepage": "https://apitools.dev/openapi-schemas",
+      "description": "JSON Schemas for every version of the OpenAPI Specification"
+    },
+    {
+      "name": "@apidevtools/swagger-methods",
+      "versions": ["3.0.2"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@apidevtools+swagger-methods@3.0.2/node_modules/@apidevtools/swagger-methods"
+      ],
+      "license": "MIT",
+      "author": "James Messinger",
+      "homepage": "https://github.com/APIDevTools/swagger-methods",
+      "description": "HTTP methods that are supported by Swagger 2.0"
+    },
+    {
+      "name": "@apidevtools/swagger-parser",
+      "versions": ["13.1.0"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@apidevtools+swagger-parser@13.1.0_openapi-types@12.1.3/node_modules/@apidevtools/swagger-parser"
+      ],
+      "license": "MIT",
+      "homepage": "https://apidevtools.com/swagger-parser/",
+      "description": "Swagger 2.0 and OpenAPI 3.0 parser and validator for Node and browsers"
+    },
+    {
+      "name": "@esbuild/linux-x64",
+      "versions": ["0.28.2"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@esbuild+linux-x64@0.28.2/node_modules/@esbuild/linux-x64"],
+      "license": "MIT",
+      "homepage": "https://github.com/evanw/esbuild#readme",
+      "description": "The Linux 64-bit binary for esbuild, a JavaScript bundler."
+    },
+    {
+      "name": "@hono/aws-lambda",
+      "versions": ["1.0.2"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@hono+aws-lambda@1.0.2_hono@4.13.23/node_modules/@hono/aws-lambda"],
+      "license": "MIT",
+      "author": "Yusuke Wada",
+      "homepage": "https://hono.dev",
+      "description": "AWS Lambda adapter for Hono"
+    },
+    {
+      "name": "@marsidev/react-turnstile",
+      "versions": ["1.6.3"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@marsidev+react-turnstile@1.6.3_react-dom@19.3.1_react@19.3.1__react@19.3.1/node_modules/@marsidev/react-turnstile"
+      ],
+      "license": "MIT",
+      "author": "Luis Marsiglia",
+      "homepage": "https://github.com/marsidev/react-turnstile",
+      "description": "Cloudflare Turnstile integration for React."
+    },
+    {
+      "name": "@noble/hashes",
+      "versions": ["2.4.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@noble+hashes@2.4.0/node_modules/@noble/hashes"],
+      "license": "MIT",
+      "author": "Paul Miller",
+      "homepage": "https://paulmillr.com/noble/",
+      "description": "Audited & minimal 0-dependency JS implementation of SHA, RIPEMD, BLAKE, HMAC, HKDF, PBKDF & Scrypt"
+    },
+    {
+      "name": "@oxc-parser/binding-linux-x64-gnu",
+      "versions": ["0.160.0"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@oxc-parser+binding-linux-x64-gnu@0.160.0/node_modules/@oxc-parser/binding-linux-x64-gnu"
+      ],
+      "license": "MIT",
+      "author": "Boshen and oxc contributors",
+      "homepage": "https://oxc.rs/docs/guide/usage/parser",
+      "description": "Oxc Parser Node API"
+    },
+    {
+      "name": "@oxc-project/types",
+      "versions": ["0.160.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@oxc-project+types@0.160.0/node_modules/@oxc-project/types"],
+      "license": "MIT",
+      "author": "Boshen and oxc contributors",
+      "homepage": "https://oxc.rs",
+      "description": "Types for Oxc AST nodes"
+    },
+    {
+      "name": "@oxfmt/binding-linux-x64-gnu",
+      "versions": ["0.80.0"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@oxfmt+binding-linux-x64-gnu@0.80.0/node_modules/@oxfmt/binding-linux-x64-gnu"
+      ],
+      "license": "MIT",
+      "author": "Boshen and oxc contributors",
+      "homepage": "https://oxc.rs/docs/guide/usage/formatter",
+      "description": "Formatter for the JavaScript Oxidation Compiler"
+    },
+    {
+      "name": "@remix-run/route-pattern",
+      "versions": ["0.22.1"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@remix-run+route-pattern@0.22.1/node_modules/@remix-run/route-pattern"],
+      "license": "MIT",
+      "homepage": "https://github.com/remix-run/remix/tree/main/packages/route-pattern#readme",
+      "description": "Match and generate URLs with strong typing"
+    },
+    {
+      "name": "@types/json-schema",
+      "versions": ["7.0.15"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@types+json-schema@7.0.15/node_modules/@types/json-schema"],
+      "license": "MIT",
+      "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/json-schema",
+      "description": "TypeScript definitions for json-schema"
+    },
+    {
+      "name": "ajv",
+      "versions": ["8.20.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/ajv@8.20.0/node_modules/ajv"],
+      "license": "MIT",
+      "author": "Evgeny Poberezkin",
+      "homepage": "https://ajv.js.org",
+      "description": "Another JSON Schema Validator"
+    },
+    {
+      "name": "ajv-draft-04",
+      "versions": ["1.0.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/ajv-draft-04@1.0.0_ajv@8.20.0/node_modules/ajv-draft-04"],
+      "license": "MIT",
+      "author": "Evgeny Poberezkin",
+      "homepage": "https://github.com/ajv-validator/ajv-draft-04#readme",
+      "description": "Ajv class for JSON Schema draft-04"
+    },
+    {
+      "name": "ajv-errors",
+      "versions": ["3.0.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/ajv-errors@3.0.0_ajv@8.20.0/node_modules/ajv-errors"],
+      "license": "MIT",
+      "author": "",
+      "homepage": "https://github.com/epoberezkin/ajv-errors#readme",
+      "description": "Custom error messages in JSON Schemas for Ajv validator"
+    },
+    {
+      "name": "bowser",
+      "versions": ["2.14.1"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/bowser@2.14.1/node_modules/bowser"],
+      "license": "MIT",
+      "author": "Dustin Diaz",
+      "homepage": "https://github.com/bowser-js/bowser",
+      "description": "Lightweight browser detector"
+    },
+    {
+      "name": "buffer-crc32",
+      "versions": ["1.0.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/buffer-crc32@1.0.0/node_modules/buffer-crc32"],
+      "license": "MIT",
+      "author": "Brian J. Brennan",
+      "homepage": "https://github.com/brianloveswords/buffer-crc32",
+      "description": "A pure javascript CRC32 algorithm that plays nice with binary data"
+    },
+    {
+      "name": "call-me-maybe",
+      "versions": ["1.0.2"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/call-me-maybe@1.0.2/node_modules/call-me-maybe"],
+      "license": "MIT",
+      "author": "Eric McCarthy",
+      "homepage": "https://github.com/limulus/call-me-maybe#readme",
+      "description": "Let your JS API users either give you a callback or receive a promise"
+    },
+    {
+      "name": "cookie-es",
+      "versions": ["3.1.1"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/cookie-es@3.1.1/node_modules/cookie-es"],
+      "license": "MIT",
+      "homepage": "https://github.com/unjs/cookie-es#readme"
+    },
+    {
+      "name": "esbuild",
+      "versions": ["0.28.2"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/esbuild@0.28.2/node_modules/esbuild"],
+      "license": "MIT",
+      "homepage": "https://github.com/evanw/esbuild#readme",
+      "description": "An extremely fast JavaScript and CSS bundler and minifier."
+    },
+    {
+      "name": "fast-deep-equal",
+      "versions": ["3.1.3"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/fast-deep-equal@3.1.3/node_modules/fast-deep-equal"],
+      "license": "MIT",
+      "author": "Evgeny Poberezkin",
+      "homepage": "https://github.com/epoberezkin/fast-deep-equal#readme",
+      "description": "Fast deep equal"
+    },
+    {
+      "name": "hono",
+      "versions": ["4.13.23"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/hono@4.13.23/node_modules/hono"],
+      "license": "MIT",
+      "author": "Yusuke Wada",
+      "homepage": "https://hono.dev",
+      "description": "Web framework built on Web Standards"
+    },
+    {
+      "name": "js-yaml",
+      "versions": ["5.4.3"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/js-yaml@5.4.3/node_modules/js-yaml"],
+      "license": "MIT",
+      "author": "Vladimir Zapparov",
+      "homepage": "https://github.com/nodeca/js-yaml#readme",
+      "description": "YAML 1.2 parser and serializer"
+    },
+    {
+      "name": "json-schema-traverse",
+      "versions": ["1.0.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/json-schema-traverse@1.0.0/node_modules/json-schema-traverse"],
+      "license": "MIT",
+      "author": "Evgeny Poberezkin",
+      "homepage": "https://github.com/epoberezkin/json-schema-traverse#readme",
+      "description": "Traverse JSON Schema passing each schema object to callback"
+    },
+    {
+      "name": "lodash",
+      "versions": ["4.18.1"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/lodash@4.18.1/node_modules/lodash"],
+      "license": "MIT",
+      "author": "John-David Dalton",
+      "homepage": "https://lodash.com/",
+      "description": "Lodash modular utilities."
+    },
+    {
+      "name": "mnemonist",
+      "versions": ["0.38.3"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/mnemonist@0.38.3/node_modules/mnemonist"],
+      "license": "MIT",
+      "author": "Guillaume Plique",
+      "homepage": "https://github.com/yomguithereal/mnemonist#readme",
+      "description": "Curated collection of data structures for the JavaScript language."
+    },
+    {
+      "name": "obliterator",
+      "versions": ["1.6.1"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/obliterator@1.6.1/node_modules/obliterator"],
+      "license": "MIT",
+      "author": "Guillaume Plique",
+      "homepage": "https://github.com/yomguithereal/obliterator#readme",
+      "description": "Higher order iterator library for JavaScript."
+    },
+    {
+      "name": "openapi-types",
+      "versions": ["12.1.3"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/openapi-types@12.1.3/node_modules/openapi-types"],
+      "license": "MIT",
+      "author": "Joseph Spencer",
+      "homepage": "https://github.com/kogosoftwarellc/open-api/tree/master/packages/openapi-types#readme",
+      "description": "Types for OpenAPI documents."
+    },
+    {
+      "name": "oxc-parser",
+      "versions": ["0.160.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/oxc-parser@0.160.0/node_modules/oxc-parser"],
+      "license": "MIT",
+      "author": "Boshen and oxc contributors",
+      "homepage": "https://oxc.rs/docs/guide/usage/parser",
+      "description": "Oxc Parser Node API"
+    },
+    {
+      "name": "oxfmt",
+      "versions": ["0.80.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/oxfmt@0.80.0/node_modules/oxfmt"],
+      "license": "MIT",
+      "author": "Boshen and oxc contributors",
+      "homepage": "https://oxc.rs/docs/guide/usage/formatter",
+      "description": "Formatter for the JavaScript Oxidation Compiler"
+    },
+    {
+      "name": "pend",
+      "versions": ["1.2.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/pend@1.2.0/node_modules/pend"],
+      "license": "MIT",
+      "author": "Andrew Kelley",
+      "homepage": "https://github.com/andrewrk/node-pend#readme",
+      "description": "dead-simple optimistic async helper"
+    },
+    {
+      "name": "react",
+      "versions": ["19.3.1"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/react@19.3.1/node_modules/react"],
+      "license": "MIT",
+      "homepage": "https://react.dev/",
+      "description": "React is a JavaScript library for building user interfaces."
+    },
+    {
+      "name": "react-dom",
+      "versions": ["19.3.1"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/react-dom@19.3.1_react@19.3.1/node_modules/react-dom"],
+      "license": "MIT",
+      "homepage": "https://react.dev/",
+      "description": "React package for working with the DOM."
+    },
+    {
+      "name": "react-router",
+      "versions": ["8.5.3"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/react-router@8.5.3_@types+react-dom@19.3.0_@types+react@19.3.3__@types+react@19.3.3_rea_2af81234aa7c8ca5cc115b818069da17/node_modules/react-router"
+      ],
+      "license": "MIT",
+      "author": "Remix Software",
+      "homepage": "https://github.com/remix-run/react-router#readme",
+      "description": "Declarative routing for React"
+    },
+    {
+      "name": "require-from-string",
+      "versions": ["2.0.2"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/require-from-string@2.0.2/node_modules/require-from-string"],
+      "license": "MIT",
+      "author": "Vsevolod Strukchinsky",
+      "homepage": "https://github.com/floatdrop/require-from-string#readme",
+      "description": "Require module from string"
+    },
+    {
+      "name": "scheduler",
+      "versions": ["0.28.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/scheduler@0.28.0/node_modules/scheduler"],
+      "license": "MIT",
+      "homepage": "https://react.dev/",
+      "description": "Cooperative scheduler for the browser environment."
+    },
+    {
+      "name": "serialize-error",
+      "versions": ["8.1.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/serialize-error@8.1.0/node_modules/serialize-error"],
+      "license": "MIT",
+      "author": "Sindre Sorhus",
+      "homepage": "https://github.com/sindresorhus/serialize-error#readme",
+      "description": "Serialize/deserialize an error into a plain object"
+    },
+    {
+      "name": "tinypool",
+      "versions": ["2.2.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/tinypool@2.2.0/node_modules/tinypool"],
+      "license": "MIT",
+      "homepage": "https://github.com/tinylibs/tinypool#readme",
+      "description": "A minimal and tiny Node.js Worker Thread Pool implementation, a fork of piscina, but with fewer features"
+    },
+    {
+      "name": "undici",
+      "versions": ["8.13.1"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/undici@8.13.1/node_modules/undici"],
+      "license": "MIT",
+      "homepage": "https://undici.nodejs.org",
+      "description": "An HTTP/1.1 client, written from scratch for Node.js"
+    },
+    {
+      "name": "yauzl",
+      "versions": ["3.4.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/yauzl@3.4.0/node_modules/yauzl"],
+      "license": "MIT",
+      "author": "Josh Wolfe",
+      "homepage": "https://github.com/thejoshwolfe/yauzl",
+      "description": "yet another unzip library for node"
+    },
+    {
+      "name": "yazl",
+      "versions": ["3.3.1"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/yazl@3.3.1/node_modules/yazl"],
+      "license": "MIT",
+      "author": "Josh Wolfe",
+      "homepage": "https://github.com/thejoshwolfe/yazl",
+      "description": "yet another zip library for node"
+    },
+    {
+      "name": "zod",
+      "versions": ["4.6.7"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/zod@4.6.7/node_modules/zod"],
+      "license": "MIT",
+      "author": "Colin McDonnell",
+      "homepage": "https://zod.dev",
+      "description": "TypeScript-first schema declaration and validation library with static type inference"
+    }
+  ],
+  "Apache-2.0": [
+    {
+      "name": "@aws-sdk/checksums",
+      "versions": ["3.1002.7"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+checksums@3.1002.7/node_modules/@aws-sdk/checksums"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/checksums",
+      "description": "Checksum algorithms and flexible checksums middleware for the AWS SDK"
+    },
+    {
+      "name": "@aws-sdk/client-cloudwatch-logs",
+      "versions": ["3.1178.0"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+client-cloudwatch-logs@3.1178.0/node_modules/@aws-sdk/client-cloudwatch-logs"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/clients/client-cloudwatch-logs",
+      "description": "AWS SDK for JavaScript Cloudwatch Logs Client for Node.js, Browser and React Native"
+    },
+    {
+      "name": "@aws-sdk/client-dynamodb",
+      "versions": ["3.1178.0"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+client-dynamodb@3.1178.0/node_modules/@aws-sdk/client-dynamodb"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/clients/client-dynamodb",
+      "description": "AWS SDK for JavaScript Dynamodb Client for Node.js, Browser and React Native"
+    },
+    {
+      "name": "@aws-sdk/client-ecr",
+      "versions": ["3.1178.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+client-ecr@3.1178.0/node_modules/@aws-sdk/client-ecr"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/clients/client-ecr",
+      "description": "AWS SDK for JavaScript Ecr Client for Node.js, Browser and React Native"
+    },
+    {
+      "name": "@aws-sdk/client-s3",
+      "versions": ["3.1178.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+client-s3@3.1178.0/node_modules/@aws-sdk/client-s3"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/clients/client-s3",
+      "description": "AWS SDK for JavaScript S3 Client for Node.js, Browser and React Native"
+    },
+    {
+      "name": "@aws-sdk/client-secrets-manager",
+      "versions": ["3.1178.0"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+client-secrets-manager@3.1178.0/node_modules/@aws-sdk/client-secrets-manager"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/clients/client-secrets-manager",
+      "description": "AWS SDK for JavaScript Secrets Manager Client for Node.js, Browser and React Native"
+    },
+    {
+      "name": "@aws-sdk/client-sfn",
+      "versions": ["3.1178.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+client-sfn@3.1178.0/node_modules/@aws-sdk/client-sfn"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/clients/client-sfn",
+      "description": "AWS SDK for JavaScript Sfn Client for Node.js, Browser and React Native"
+    },
+    {
+      "name": "@aws-sdk/client-sqs",
+      "versions": ["3.1178.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+client-sqs@3.1178.0/node_modules/@aws-sdk/client-sqs"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/clients/client-sqs",
+      "description": "AWS SDK for JavaScript Sqs Client for Node.js, Browser and React Native"
+    },
+    {
+      "name": "@aws-sdk/client-ssm",
+      "versions": ["3.1178.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+client-ssm@3.1178.0/node_modules/@aws-sdk/client-ssm"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/clients/client-ssm",
+      "description": "AWS SDK for JavaScript Ssm Client for Node.js, Browser and React Native"
+    },
+    {
+      "name": "@aws-sdk/core",
+      "versions": ["3.981.2"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+core@3.981.2/node_modules/@aws-sdk/core"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/core",
+      "description": "Core functions & classes shared by multiple AWS SDK clients."
+    },
+    {
+      "name": "@aws-sdk/credential-provider-cognito-identity",
+      "versions": ["3.972.85"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+credential-provider-cognito-identity@3.972.85/node_modules/@aws-sdk/credential-provider-cognito-identity"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-cognito-identity"
+    },
+    {
+      "name": "@aws-sdk/credential-provider-env",
+      "versions": ["3.972.86"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+credential-provider-env@3.972.86/node_modules/@aws-sdk/credential-provider-env"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-env",
+      "description": "AWS credential provider that sources credentials from known environment variables"
+    },
+    {
+      "name": "@aws-sdk/credential-provider-http",
+      "versions": ["3.972.88"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+credential-provider-http@3.972.88/node_modules/@aws-sdk/credential-provider-http"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-http",
+      "description": "AWS credential provider for containers and HTTP sources"
+    },
+    {
+      "name": "@aws-sdk/credential-provider-ini",
+      "versions": ["3.973.32"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+credential-provider-ini@3.973.32/node_modules/@aws-sdk/credential-provider-ini"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-ini",
+      "description": "AWS credential provider that sources credentials from ~/.aws/credentials and ~/.aws/config"
+    },
+    {
+      "name": "@aws-sdk/credential-provider-login",
+      "versions": ["3.972.94"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+credential-provider-login@3.972.94/node_modules/@aws-sdk/credential-provider-login"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-login",
+      "description": "AWS credential provider that sources credentials from aws login cached tokens"
+    },
+    {
+      "name": "@aws-sdk/credential-provider-node",
+      "versions": ["3.972.99"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+credential-provider-node@3.972.99/node_modules/@aws-sdk/credential-provider-node"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-node",
+      "description": "AWS credential provider that sources credentials from a Node.JS environment. "
+    },
+    {
+      "name": "@aws-sdk/credential-provider-process",
+      "versions": ["3.972.86"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+credential-provider-process@3.972.86/node_modules/@aws-sdk/credential-provider-process"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-process",
+      "description": "AWS credential provider that sources credential_process from ~/.aws/credentials and ~/.aws/config"
+    },
+    {
+      "name": "@aws-sdk/credential-provider-sso",
+      "versions": ["3.973.30"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+credential-provider-sso@3.973.30/node_modules/@aws-sdk/credential-provider-sso"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-sso",
+      "description": "AWS credential provider that exchanges a resolved SSO login token file for temporary AWS credentials"
+    },
+    {
+      "name": "@aws-sdk/credential-provider-web-identity",
+      "versions": ["3.972.92"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+credential-provider-web-identity@3.972.92/node_modules/@aws-sdk/credential-provider-web-identity"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-web-identity",
+      "description": "AWS credential provider that calls STS assumeRole for temporary AWS credentials"
+    },
+    {
+      "name": "@aws-sdk/credential-providers",
+      "versions": ["3.1178.0"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+credential-providers@3.1178.0/node_modules/@aws-sdk/credential-providers"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages/credential-providers",
+      "description": "A collection of credential providers, without requiring service clients like STS, Cognito"
+    },
+    {
+      "name": "@aws-sdk/dynamodb-codec",
+      "versions": ["3.973.60"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+dynamodb-codec@3.973.60/node_modules/@aws-sdk/dynamodb-codec"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/dynamodb-codec"
+    },
+    {
+      "name": "@aws-sdk/endpoint-cache",
+      "versions": ["3.972.11"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+endpoint-cache@3.972.11/node_modules/@aws-sdk/endpoint-cache"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/endpoint-cache"
+    },
+    {
+      "name": "@aws-sdk/lib-dynamodb",
+      "versions": ["3.1178.0"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+lib-dynamodb@3.1178.0_@aws-sdk+client-dynamodb@3.1178.0/node_modules/@aws-sdk/lib-dynamodb"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/lib/lib-dynamodb",
+      "description": "The document client simplifies working with items in Amazon DynamoDB by abstracting away the notion of attribute values."
+    },
+    {
+      "name": "@aws-sdk/middleware-endpoint-discovery",
+      "versions": ["3.972.40"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+middleware-endpoint-discovery@3.972.40/node_modules/@aws-sdk/middleware-endpoint-discovery"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/middleware-endpoint-discovery"
+    },
+    {
+      "name": "@aws-sdk/middleware-sdk-s3",
+      "versions": ["3.972.92"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+middleware-sdk-s3@3.972.92/node_modules/@aws-sdk/middleware-sdk-s3"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/middleware-sdk-s3"
+    },
+    {
+      "name": "@aws-sdk/middleware-sdk-sqs",
+      "versions": ["3.972.51"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+middleware-sdk-sqs@3.972.51/node_modules/@aws-sdk/middleware-sdk-sqs"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/middleware-sdk-sqs"
+    },
+    {
+      "name": "@aws-sdk/nested-clients",
+      "versions": ["3.998.5"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+nested-clients@3.998.5/node_modules/@aws-sdk/nested-clients"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages/nested-clients",
+      "description": "Nested clients for AWS SDK packages."
+    },
+    {
+      "name": "@aws-sdk/signature-v4-multi-region",
+      "versions": ["3.996.52"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+signature-v4-multi-region@3.996.52/node_modules/@aws-sdk/signature-v4-multi-region"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages/signature-v4-multi-region"
+    },
+    {
+      "name": "@aws-sdk/token-providers",
+      "versions": ["3.1177.0"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+token-providers@3.1177.0/node_modules/@aws-sdk/token-providers"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages/token-providers",
+      "description": "A collection of token providers"
+    },
+    {
+      "name": "@aws-sdk/types",
+      "versions": ["3.975.1"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+types@3.975.1/node_modules/@aws-sdk/types"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/types",
+      "description": "Types for the AWS SDK"
+    },
+    {
+      "name": "@aws-sdk/util-dynamodb",
+      "versions": ["3.996.9"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+util-dynamodb@3.996.9_@aws-sdk+client-dynamodb@3.1178.0/node_modules/@aws-sdk/util-dynamodb"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages/util-dynamodb"
+    },
+    {
+      "name": "@aws-sdk/xml-builder",
+      "versions": ["3.972.43"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws-sdk+xml-builder@3.972.43/node_modules/@aws-sdk/xml-builder"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/xml-builder",
+      "description": "XML utilities for the AWS SDK"
+    },
+    {
+      "name": "@aws/lambda-invoke-store",
+      "versions": ["0.3.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@aws+lambda-invoke-store@0.3.0/node_modules/@aws/lambda-invoke-store"],
+      "license": "Apache-2.0",
+      "author": "Amazon Web Services",
+      "homepage": "https://github.com/awslabs/aws-lambda-invoke-store",
+      "description": "Invoke scoped data storage for AWS Lambda Node.js Runtime Environment"
+    },
+    {
+      "name": "@backstage/catalog-model",
+      "versions": ["1.10.3"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@backstage+catalog-model@1.10.3/node_modules/@backstage/catalog-model"],
+      "license": "Apache-2.0",
+      "homepage": "https://backstage.io",
+      "description": "Types and validators that help describe the model of a Backstage Catalog"
+    },
+    {
+      "name": "@backstage/errors",
+      "versions": ["1.4.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@backstage+errors@1.4.0/node_modules/@backstage/errors"],
+      "license": "Apache-2.0",
+      "homepage": "https://backstage.io",
+      "description": "Common utilities for error handling within Backstage"
+    },
+    {
+      "name": "@backstage/types",
+      "versions": ["1.2.2"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@backstage+types@1.2.2/node_modules/@backstage/types"],
+      "license": "Apache-2.0",
+      "homepage": "https://backstage.io",
+      "description": "Common TypeScript types used within Backstage"
+    },
+    {
+      "name": "@smithy/core",
+      "versions": ["3.41.0", "3.41.1"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@smithy+core@3.41.0/node_modules/@smithy/core",
+        "<REPO_ROOT>/node_modules/.pnpm/@smithy+core@3.41.1/node_modules/@smithy/core"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS Smithy Team",
+      "homepage": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/core"
+    },
+    {
+      "name": "@smithy/credential-provider-imds",
+      "versions": ["4.5.2"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@smithy+credential-provider-imds@4.5.2/node_modules/@smithy/credential-provider-imds"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/credential-provider-imds",
+      "description": "AWS credential provider that sources credentials from the EC2 instance metadata service and ECS container metadata service"
+    },
+    {
+      "name": "@smithy/fetch-http-handler",
+      "versions": ["5.8.1"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@smithy+fetch-http-handler@5.8.1/node_modules/@smithy/fetch-http-handler"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/fetch-http-handler",
+      "description": "Provides a way to make requests"
+    },
+    {
+      "name": "@smithy/node-http-handler",
+      "versions": ["4.14.2"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@smithy+node-http-handler@4.14.2/node_modules/@smithy/node-http-handler"
+      ],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/node-http-handler",
+      "description": "Provides a way to make requests"
+    },
+    {
+      "name": "@smithy/signature-v4",
+      "versions": ["5.7.5"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@smithy+signature-v4@5.7.5/node_modules/@smithy/signature-v4"],
+      "license": "Apache-2.0",
+      "author": "AWS SDK for JavaScript Team",
+      "homepage": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/signature-v4",
+      "description": "A standalone implementation of the AWS Signature V4 request signing algorithm"
+    },
+    {
+      "name": "@smithy/types",
+      "versions": ["4.20.0"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/@smithy+types@4.20.0/node_modules/@smithy/types"],
+      "license": "Apache-2.0",
+      "author": "AWS Smithy Team",
+      "homepage": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/types"
+    },
+    {
+      "name": "@typescript/typescript-linux-x64",
+      "versions": ["7.0.2"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/@typescript+typescript-linux-x64@7.0.2/node_modules/@typescript/typescript-linux-x64"
+      ],
+      "license": "Apache-2.0",
+      "author": "Microsoft Corp.",
+      "homepage": "https://www.typescriptlang.org/",
+      "description": "TypeScript is a language for application scale JavaScript development"
+    },
+    {
+      "name": "typescript",
+      "versions": ["7.0.2"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/typescript@7.0.2/node_modules/typescript"],
+      "license": "Apache-2.0",
+      "author": "Microsoft Corp.",
+      "homepage": "https://www.typescriptlang.org/",
+      "description": "TypeScript is a language for application scale JavaScript development"
+    }
+  ],
+  "Python-2.0": [
+    {
+      "name": "argparse",
+      "versions": ["2.0.1"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/argparse@2.0.1/node_modules/argparse"],
+      "license": "Python-2.0",
+      "homepage": "https://github.com/nodeca/argparse#readme",
+      "description": "CLI arguments parser. Native port of python's argparse."
+    }
+  ],
+  "BSD-2-Clause": [
+    {
+      "name": "dotenv",
+      "versions": ["18.0.10"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/dotenv@18.0.10/node_modules/dotenv"],
+      "license": "BSD-2-Clause",
+      "homepage": "https://github.com/motdotla/dotenv#readme",
+      "description": "Loads environment variables from .env file"
+    }
+  ],
+  "BSD-3-Clause": [
+    {
+      "name": "fast-uri",
+      "versions": ["3.1.8"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/fast-uri@3.1.8/node_modules/fast-uri"],
+      "license": "BSD-3-Clause",
+      "author": "Vincent Le Goff",
+      "homepage": "https://github.com/fastify/fast-uri",
+      "description": "Dependency-free RFC 3986 URI toolbox"
+    }
+  ],
+  "ISC": [
+    {
+      "name": "lucide-react",
+      "versions": ["1.82.0"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/lucide-react@1.82.0_@types+react@19.3.3_react@19.3.1/node_modules/lucide-react"
+      ],
+      "license": "ISC",
+      "author": "Eric Fennis",
+      "homepage": "https://lucide.dev",
+      "description": "A Lucide icon library package for React applications."
+    },
+    {
+      "name": "yaml",
+      "versions": ["2.9.1"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/yaml@2.9.1/node_modules/yaml"],
+      "license": "ISC",
+      "author": "Eemeli Aro",
+      "homepage": "https://eemeli.org/yaml/",
+      "description": "JavaScript parser and stringifier for YAML"
+    }
+  ],
+  "0BSD": [
+    {
+      "name": "tslib",
+      "versions": ["2.8.1", "2.9.1"],
+      "paths": [
+        "<REPO_ROOT>/node_modules/.pnpm/tslib@2.8.1/node_modules/tslib",
+        "<REPO_ROOT>/node_modules/.pnpm/tslib@2.9.1/node_modules/tslib"
+      ],
+      "license": "0BSD",
+      "author": "Microsoft Corp.",
+      "homepage": "https://www.typescriptlang.org/",
+      "description": "Runtime library for TypeScript helper functions"
+    }
+  ],
+  "(MIT OR CC0-1.0)": [
+    {
+      "name": "type-fest",
+      "versions": ["0.20.2"],
+      "paths": ["<REPO_ROOT>/node_modules/.pnpm/type-fest@0.20.2/node_modules/type-fest"],
+      "license": "(MIT OR CC0-1.0)",
+      "author": "Sindre Sorhus",
+      "homepage": "https://github.com/sindresorhus/type-fest#readme",
+      "description": "A collection of essential TypeScript types"
+    }
+  ]
+}

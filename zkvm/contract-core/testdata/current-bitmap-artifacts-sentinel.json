@@ -1,0 +1,18 @@
+{
+  "included": {
+    "schema": "stark-ballot.included_bitmap",
+    "version": "1.0",
+    "treeSize": 8,
+    "includedBitmapRoot": "0x9db9e78a3a95a2a66dd6a8d943dd8b1ad0b32017ba276ce300897a913cf5152e",
+    "includedBitmap": [true, false, true, true, false, false, true, false],
+    "bitmapSeed": "0x4242424242424242424242424242424242424242424242424242424242424242"
+  },
+  "seen": {
+    "schema": "stark-ballot.seen_bitmap",
+    "version": "1.0",
+    "treeSize": 12,
+    "seenBitmapRoot": "0x0d09299137200967b45d9208e6a79a7bb86bff875751f7f0ed061245df9e67e4",
+    "seenBitmap": [true, false, false, true, false, false, false, false, false, false, false, true],
+    "bitmapSeed": "0x4242424242424242424242424242424242424242424242424242424242424242"
+  }
+}

@@ -1,0 +1,198 @@
+import type { RouteLike } from './route';
+import type { ErrorCode } from '../errors/apiErrors';
+
+type ApiContractRouteKind = 'readonly' | 'mutation';
+export type ApiContractLifecycle = 'active' | 'internal-operator-only';
+type ApiContractAuthScope = 'public-mutation' | 'path-session-capability' | 'callback-authenticity' | 'none';
+export type ApiContractDataClassification =
+  | 'public-session-issued'
+  | 'owner-scoped-public-projection'
+  | 'owner-scoped-private-report'
+  | 'internal-operator';
+type BodySizeLimit = 'API_REQUEST_BODY_LIMIT_BYTES' | 'finalization-callback-body';
+export type ProductionBypass =
+  | 'not-applicable'
+  | 'deny-outside-approved-non-production'
+  | 'operator-gated-develop-only'
+  | 'internal-operator-only';
+export type ApiContractErrorEnvelope =
+  | 'standard-error-envelope'
+  | 'route-specific-error-envelope'
+  | 'mixed-error-envelopes'
+  | 'plain-text';
+type ApiContractPublicErrorStatus = number | 'upstream-response-status';
+type ApiContractPublicErrorContentType = 'application/json' | 'text/plain; charset=UTF-8';
+type ApiContractConcreteErrorEnvelope = Exclude<ApiContractErrorEnvelope, 'mixed-error-envelopes'>;
+
+export type ApiContractPublicErrorResponse =
+  | {
+      code: ErrorCode;
+      case?: string;
+      status: ApiContractPublicErrorStatus;
+      contentType: ApiContractPublicErrorContentType;
+      envelope: Exclude<ApiContractConcreteErrorEnvelope, 'plain-text'>;
+    }
+  | {
+      code?: never;
+      case: string;
+      status: ApiContractPublicErrorStatus;
+      contentType: ApiContractPublicErrorContentType;
+      envelope: 'route-specific-error-envelope' | 'plain-text';
+    };
+
+export interface ApiContractPublicErrors<
+  TEnvelope extends ApiContractErrorEnvelope = ApiContractErrorEnvelope,
+  TResponses extends readonly ApiContractPublicErrorResponse[] = readonly ApiContractPublicErrorResponse[],
+> {
+  envelope: TEnvelope;
+  codes: readonly ErrorCode[];
+  responses: TResponses;
+}
+
+export interface ApiContractBodySize {
+  applies: boolean;
+  limitPath?: BodySizeLimit;
+}
+
+export interface ApiContractSourceIp {
+  dependency: 'not-required' | 'trusted-proxy-required-for-target-runtime';
+  runtimeEnforcementHandoff: 'none' | 'trusted-proxy-and-public-admission';
+}
+
+export interface ApiContractRateLimit {
+  required: boolean;
+  scope: 'none' | 'client-ip' | 'client-ip-and-global' | 'callback-authenticity';
+  sourceIpDependency: ApiContractSourceIp['dependency'];
+}
+
+export interface ApiContractTurnstile {
+  required: boolean;
+  action?: 'session' | 'vote' | 'finalize';
+  tokenLocations?: readonly ['body.turnstileToken'];
+  hostnameValidation?: 'required';
+  productionBypass: 'not-applicable' | 'deny-outside-approved-non-production';
+}
+
+export interface ApiContractTargetAdmission {
+  nonOperatorDevelop: 'blocked-by-outer-operator-gate';
+  operatorGatedDevelop: 'enabled-for-production-equivalent-smoke';
+  ungatedPublic: 'requires-explicit-public-enable-and-server-turnstile';
+  runtimeEnforcementHandoff: 'trusted-proxy-and-public-admission';
+}
+
+export interface ApiRouteVariantContract {
+  selector: string;
+  lifecycle: ApiContractLifecycle;
+  dataClassification: ApiContractDataClassification;
+  admissionControls: readonly string[];
+}
+
+export interface ApiRouteContract extends RouteLike {
+  readonly kind: ApiContractRouteKind;
+  readonly lifecycle: ApiContractLifecycle;
+  readonly authScope: ApiContractAuthScope;
+  readonly capabilityScope: 'none' | 'header' | 'path' | 'query';
+  readonly publicErrorShape: ApiContractErrorEnvelope;
+  readonly publicErrors: ApiContractPublicErrors;
+  readonly dataClassification: ApiContractDataClassification;
+  readonly admissionControls: readonly string[];
+  readonly bodySize: ApiContractBodySize;
+  readonly sourceIp: ApiContractSourceIp;
+  readonly rateLimit?: ApiContractRateLimit;
+  readonly turnstile?: ApiContractTurnstile;
+  readonly productionBypass: ProductionBypass;
+  readonly targetAdmission?: ApiContractTargetAdmission;
+  readonly variants?: readonly ApiRouteVariantContract[];
+}
+
+const TURNSTILE_BODY_TOKEN_LOCATIONS = ['body.turnstileToken'] as const;
+
+export const noBodySize: ApiContractBodySize = { applies: false };
+export const apiBodySize: ApiContractBodySize = {
+  applies: true,
+  limitPath: 'API_REQUEST_BODY_LIMIT_BYTES',
+};
+export const noSourceIp: ApiContractSourceIp = {
+  dependency: 'not-required',
+  runtimeEnforcementHandoff: 'none',
+};
+export const trustedProxySourceIp: ApiContractSourceIp = {
+  dependency: 'trusted-proxy-required-for-target-runtime',
+  runtimeEnforcementHandoff: 'trusted-proxy-and-public-admission',
+};
+export const noRateLimit: ApiContractRateLimit = {
+  required: false,
+  scope: 'none',
+  sourceIpDependency: 'not-required',
+};
+export const clientIpRateLimit: ApiContractRateLimit = {
+  required: true,
+  scope: 'client-ip',
+  sourceIpDependency: 'trusted-proxy-required-for-target-runtime',
+};
+export const clientIpAndGlobalRateLimit: ApiContractRateLimit = {
+  required: true,
+  scope: 'client-ip-and-global',
+  sourceIpDependency: 'trusted-proxy-required-for-target-runtime',
+};
+export const noTurnstile: ApiContractTurnstile = {
+  required: false,
+  productionBypass: 'not-applicable',
+};
+
+export function publicErrors<
+  const TEnvelope extends ApiContractErrorEnvelope,
+  const TResponses extends readonly ApiContractPublicErrorResponse[],
+>(envelope: TEnvelope, responses: TResponses): ApiContractPublicErrors<TEnvelope, TResponses> {
+  return {
+    envelope,
+    codes: Array.from(
+      new Set(responses.map((response) => response.code).filter((code): code is ErrorCode => typeof code === 'string')),
+    ),
+    responses,
+  };
+}
+
+export function standardJsonError<const TCode extends ErrorCode, const TStatus extends ApiContractPublicErrorStatus>(
+  code: TCode,
+  status: TStatus,
+  errorCase?: string,
+): ApiContractPublicErrorResponse & { code: TCode; status: TStatus; envelope: 'standard-error-envelope' } {
+  return {
+    code,
+    ...(errorCase ? { case: errorCase } : {}),
+    status,
+    contentType: 'application/json',
+    envelope: 'standard-error-envelope',
+  };
+}
+
+export const MOUNTED_ROUTE_ERROR_RESPONSES = [
+  standardJsonError('INVALID_REQUEST', 400, 'contract-request-validation'),
+  standardJsonError('SAME_ORIGIN_REQUIRED', 403, 'target-origin-verification'),
+  standardJsonError('INTERNAL_ERROR', 500, 'unhandled-route-error'),
+] as const;
+export const PATH_SESSION_CAPABILITY_ERROR_RESPONSES = [
+  standardJsonError('SESSION_CAPABILITY_REQUIRED', 401),
+  standardJsonError('SESSION_CAPABILITY_INVALID', 401),
+  standardJsonError('SESSION_CAPABILITY_EXPIRED', 401),
+] as const;
+export const BODY_ERROR_RESPONSES = [standardJsonError('PAYLOAD_TOO_LARGE', 413)] as const;
+export const TURNSTILE_ERROR_RESPONSES = [
+  standardJsonError('CAPTCHA_FAILED', 403),
+  standardJsonError('CAPTCHA_FAILED', 'upstream-response-status', 'turnstile-upstream-rejection'),
+] as const;
+export const FINALIZE_RATE_LIMIT_ERROR_RESPONSES = [
+  standardJsonError('GLOBAL_LIMIT_EXCEEDED', 503),
+  standardJsonError('ZKVM_RATE_LIMIT_EXCEEDED', 429),
+] as const;
+
+export function turnstile(action: 'session' | 'vote' | 'finalize'): ApiContractTurnstile {
+  return {
+    required: true,
+    action,
+    tokenLocations: TURNSTILE_BODY_TOKEN_LOCATIONS,
+    hostnameValidation: 'required',
+    productionBypass: 'deny-outside-approved-non-production',
+  };
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@stark-ballot/deployment-authority",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "lint": "pnpm --dir ../.. exec oxlint packages/deployment-authority",
+    "test": "pnpm --dir ../.. exec vitest run --config vitest.config.ts --project @stark-ballot/deployment-authority",
+    "type-check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+  },
+  "devDependencies": {
+    "vitest": "catalog:testing"
+  }
+}

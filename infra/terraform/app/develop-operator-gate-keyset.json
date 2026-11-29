@@ -1,0 +1,9 @@
+{
+  "keysetType": "operator-gate",
+  "issuerGeneration": "20260712-01",
+  "generations": {
+    "20260712-01": {
+      "status": "issuer"
+    }
+  }
+}

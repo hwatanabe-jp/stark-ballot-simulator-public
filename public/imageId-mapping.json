@@ -1,0 +1,12 @@
+{
+  "current": "15",
+  "mappings": {
+    "15": {
+      "imageId": "0x8a7dc3e62810a174379a329a82433edde1a4a669104ca91614a3d738b2990cb2",
+      "guestElfSha256": "d16259ec1bde5818c2c3987a910ec3d4bce35fdb1f320480214335250b87baa5",
+      "risc0Version": "3.1.0",
+      "guestToolchain": "r0.1.97.0",
+      "canonicalBuild": "infra/docker/Dockerfile.prover#canonical-build"
+    }
+  }
+}

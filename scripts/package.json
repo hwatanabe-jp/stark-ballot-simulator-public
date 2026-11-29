@@ -1,0 +1,46 @@
+{
+  "name": "@stark-ballot/repository-tools",
+  "private": true,
+  "type": "module",
+  "exports": {},
+  "scripts": {
+    "lint": "pnpm --dir .. exec oxlint scripts",
+    "test": "pnpm --dir .. exec vitest run --config vitest.config.ts --project @stark-ballot/repository-tools",
+    "type-check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@apidevtools/swagger-parser": "13.1.0",
+    "@aws-sdk/client-dynamodb": "catalog:aws-sdk",
+    "@aws-sdk/client-s3": "catalog:aws-sdk",
+    "@aws-sdk/client-sfn": "catalog:aws-sdk",
+    "@aws-sdk/credential-providers": "3.1178.0",
+    "@backstage/catalog-model": "1.10.3",
+    "@stark-ballot/api": "workspace:*",
+    "@stark-ballot/api-contract": "workspace:*",
+    "@stark-ballot/crypto-primitives": "workspace:*",
+    "@stark-ballot/deployment-authority": "workspace:*",
+    "@stark-ballot/diagnostics": "workspace:*",
+    "@stark-ballot/domain": "workspace:*",
+    "@stark-ballot/merkle": "workspace:*",
+    "@stark-ballot/node-adapters": "workspace:*",
+    "@stark-ballot/runtime-config": "workspace:*",
+    "@stark-ballot/test-support": "workspace:*",
+    "@stark-ballot/validation": "workspace:*",
+    "@stark-ballot/verification": "workspace:*",
+    "@stark-ballot/zkvm-contract": "workspace:*",
+    "dotenv": "18.0.10",
+    "esbuild": "0.28.2",
+    "hono": "4.13.23",
+    "oxc-parser": "catalog:testing",
+    "oxfmt": "catalog:testing",
+    "typescript": "catalog:testing",
+    "yaml": "2.9.1",
+    "yazl": "3.3.1"
+  },
+  "devDependencies": {
+    "@stark-ballot/application": "workspace:*",
+    "@types/node": "26.6.11",
+    "@types/yazl": "3.3.1",
+    "vitest": "catalog:testing"
+  }
+}

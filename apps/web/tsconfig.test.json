@@ -1,0 +1,15 @@
+{
+  "extends": "../../tooling/tsconfig/test-browser.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "vite.config.test.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/*.spec.ts",
+    "src/**/*.spec.tsx",
+    "src/**/test-support/**/*.ts",
+    "src/**/test-support/**/*.tsx"
+  ]
+}

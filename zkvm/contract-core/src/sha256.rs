@@ -1,0 +1,65 @@
+use risc0_zkvm::sha::{Impl, Sha256};
+
+pub const VOTE_COMMITMENT_DOMAIN_TAG: &[u8] = b"stark-ballot:commit|v1.0";
+
+/// Compute vote commitment with domain separation (v1.0).
+pub fn compute_commitment(election_id: &[u8; 16], choice: u8, random: &[u8; 32]) -> [u8; 32] {
+    let mut data = [0u8; 73];
+    data[0..24].copy_from_slice(VOTE_COMMITMENT_DOMAIN_TAG);
+    data[24..40].copy_from_slice(election_id);
+    data[40] = choice;
+    data[41..73].copy_from_slice(random);
+
+    let digest = Impl::hash_bytes(&data);
+    let mut result = [0u8; 32];
+    result.copy_from_slice(digest.as_bytes());
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_commitment_with_domain_separation() {
+        let election_id = [0u8; 16];
+        let choice = 2u8;
+        let random = [1u8; 32];
+
+        let commitment = compute_commitment(&election_id, choice, &random);
+
+        let simple_commitment = {
+            let mut data = [0u8; 33];
+            data[0] = choice;
+            data[1..33].copy_from_slice(&random);
+            let digest = Impl::hash_bytes(&data);
+            let mut result = [0u8; 32];
+            result.copy_from_slice(digest.as_bytes());
+            result
+        };
+
+        assert_ne!(
+            commitment, simple_commitment,
+            "Commitment should include domain separation"
+        );
+    }
+
+    #[test]
+    fn test_commitment_compatibility() {
+        let election_id: [u8; 16] = [
+            0x55, 0x0e, 0x84, 0x00, 0xe2, 0x9b, 0x41, 0xd4, 0xa7, 0x16, 0x44, 0x66, 0x55, 0x44,
+            0x00, 0x00,
+        ];
+        let choice = 0u8;
+        let random = [0xAAu8; 32];
+
+        let commitment = compute_commitment(&election_id, choice, &random);
+        let expected: [u8; 32] = [
+            0x56, 0x1b, 0x8d, 0x0f, 0xd2, 0x96, 0xc8, 0xb0, 0xae, 0xd2, 0xaa, 0x6f, 0x65, 0x5d,
+            0x33, 0x02, 0x82, 0xf4, 0x55, 0x78, 0x0f, 0xc8, 0x28, 0xe7, 0xb6, 0xbb, 0x66, 0x07,
+            0x44, 0x59, 0x8e, 0x88,
+        ];
+
+        assert_eq!(commitment, expected);
+    }
+}

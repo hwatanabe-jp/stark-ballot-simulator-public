@@ -1,0 +1,319 @@
+# Use the Dockerfile frontend bundled with the pinned BuildKit image.
+ARG AMAZON_LINUX_IMAGE_NAME=public.ecr.aws/amazonlinux/amazonlinux
+FROM ${AMAZON_LINUX_IMAGE_NAME}@sha256:5c38fd85b00ce8c094315d9b71f671f880052314a22bd25f1a027821bf61d9d7 AS amazonlinux
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+
+FROM amazonlinux AS build-base
+# risc0-build removes CARGO_* from the nested guest Cargo command. Its default
+# registry path ($HOME/.cargo) must be the very same one as the host's.
+ENV HOME=/root CARGO_HOME=/root/.cargo RUSTUP_HOME=/opt/rustup RISC0_HOME=/opt/risc0 \
+    PATH=/root/.cargo/bin:${PATH} LC_ALL=C TZ=UTC
+RUN test "$(rpm -q --qf '%{VERSION}' system-release)" = 2023.12.20261120 && \
+    dnf -y --disablerepo='*' --enablerepo=amazonlinux --setopt=install_weak_deps=False install \
+        binutils diffutils gcc-c++ git gzip jq openssl-devel pkgconf-pkg-config protobuf-compiler tar unzip \
+        'libstdc++.so.6(GLIBCXX_3.4.30)(64bit)' && dnf clean all
+RUN <<'RUSTUP'
+curl -fLsS --retry 3 https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init -o /tmp/rustup-init
+echo 'b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55  /tmp/rustup-init' | sha256sum -c -
+chmod 755 /tmp/rustup-init
+/tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain none
+rm /tmp/rustup-init
+RUSTUP
+
+FROM build-base AS rzup-build
+WORKDIR /upstream
+ARG RISC0_COMMIT=22c5fb90522cb4d9427d4af6c05e747d20be2b7f
+RUN <<'RZUP'
+curl -fLsS --retry 3 "https://codeload.github.com/risc0/risc0/tar.gz/$RISC0_COMMIT" -o /tmp/risc0.tgz
+echo '02866be8d19635d8aa341f13fd4de555d1139b43efeffa4add1de278f5165495  /tmp/risc0.tgz' | sha256sum -c -
+test "$(python3 -c "import tarfile; print(tarfile.open('/tmp/risc0.tgz').pax_headers['comment'])")" = "$RISC0_COMMIT"
+tar -xzf /tmp/risc0.tgz --strip-components=1
+rustup toolchain install --no-self-update
+cargo install --locked --path rzup --no-default-features --features cli,install
+install -Dm755 "$CARGO_HOME/bin/rzup" /out/rzup
+rm -rf /upstream /tmp/risc0.tgz "$RUSTUP_HOME/toolchains" "$CARGO_HOME/registry"
+RZUP
+
+FROM build-base AS app-rust
+WORKDIR /src
+COPY rust-toolchain.toml ./
+RUN rustup toolchain install --no-self-update
+
+FROM app-rust AS tools
+COPY --from=rzup-build /out/rzup /usr/local/bin/rzup
+# rzup's GitHub installer unpacks these two release archives. Verify them first,
+# then let rzup register the defaults and create its own toolchain links.
+RUN <<'DISTRIBUTION'
+triple=x86_64-unknown-linux-gnu
+guest_version=1.97.0
+guest="$RISC0_HOME/toolchains/v${guest_version}-rust-$triple"
+tools="$RISC0_HOME/extensions/v3.1.0-cargo-risczero-$triple"
+mkdir -p "$guest" "$tools"
+curl -fLsS --retry 3 "https://github.com/risc0/rust/releases/download/r0.${guest_version}/rust-toolchain-$triple.tar.gz" -o /tmp/guest.tgz
+echo '100b597d605b706bec94e1d32bfaaf5851df8d75173f986d4b56a3e90916be53  /tmp/guest.tgz' | sha256sum -c -
+tar -xzf /tmp/guest.tgz -C "$guest"
+curl -fLsS --retry 3 "https://github.com/risc0/risc0/releases/download/v3.1.0/cargo-risczero-$triple.tgz" -o /tmp/tools.tgz
+echo '415ca205d4408f5d768b9e4d623f2aac6b869329a6cf965f0c57a88a6dbb5871  /tmp/tools.tgz' | sha256sum -c -
+tar -xzf /tmp/tools.tgz -C "$tools"
+rm /tmp/{tools,guest}.tgz
+rzup default rust "$guest_version"
+printf 'r0.%s\n' "$guest_version" > /tmp/guest-toolchain-tag
+rzup default cargo-risczero 3.1.0
+rzup default r0vm 3.1.0
+rustc +risc0 -vV | tee /tmp/guest-rust.txt
+grep -Fx 'commit-hash: e638c6cfea1eff5fbbb24a27e60538e3760d21b8' /tmp/guest-rust.txt
+cargo risczero --version
+r0vm --version | grep -Fx 'risc0-r0vm 3.1.0'
+DISTRIBUTION
+
+FROM tools AS guest-source
+WORKDIR /src/zkvm
+COPY zkvm/ ./
+ENV CARGO_TARGET_DIR=/src/zkvm/target RISC0_BUILD_LOCKED=1 SOURCE_DATE_EPOCH=0
+ENV GUEST_ELF=/src/zkvm/target/riscv-guest/methods/guest/riscv32im-risc0-zkvm-elf/release/guest
+
+FROM guest-source AS canonical-build
+RUN --mount=type=cache,target=/root/.cargo/registry <<'BUILD'
+cargo build --locked --release -p host --features production --bin host --bin prover-artifacts
+mkdir -p /out/bin /out/evidence
+install -m755 target/release/{host,prover-artifacts} /out/bin/
+# Record and check the required glibc symbol versions of both production binaries.
+for binary in host prover-artifacts; do
+    readelf -VW "/out/bin/$binary" | sed -n '/Version needs section/,$p' | \
+        sed -n 's/.*Name: \(GLIBC_[^ ]*\).*/\1/p' | sort -Vu > "/out/evidence/$binary-glibc.txt"
+    python3 - "/out/evidence/$binary-glibc.txt" <<'PYTHON'
+import pathlib, re, sys
+
+versions = pathlib.Path(sys.argv[1]).read_text().splitlines()
+if not versions:
+    sys.exit("Missing glibc version requirements")
+for version in versions:
+    if not re.fullmatch(r"GLIBC_[0-9]+(?:\.[0-9]+)+", version) or tuple(map(int, version[6:].split("."))) > (2, 34):
+        sys.exit(f"Unsupported glibc requirement: {version}")
+PYTHON
+done
+/out/bin/host --print-image-id --json | tee /out/evidence/image-id.json
+(cd "$(dirname "$GUEST_ELF")" && sha256sum guest guest.bin) > /out/evidence/guest.sha256
+cd /out/evidence
+jq -n --slurpfile host image-id.json --arg elf "$(awk '$2=="guest"{print $1}' guest.sha256)" \
+    --arg guestToolchain "$(cat /tmp/guest-toolchain-tag)" --arg risc0 "$(r0vm --version | cut -d' ' -f2)" \
+    '{imageId:$host[0].imageId, guestElfSha256:$elf, risc0Version:$risc0, guestToolchain:$guestToolchain,
+      canonicalBuild:"infra/docker/Dockerfile.prover#canonical-build"}' | tee guest-build.json
+rm -rf "$CARGO_TARGET_DIR"
+BUILD
+
+FROM scratch AS production-binaries
+COPY --from=canonical-build /out/bin/ /
+
+FROM scratch AS evidence
+COPY --from=canonical-build /out/evidence/ /
+
+FROM app-rust AS verifier-dev
+COPY zkvm/Cargo.toml /src/zkvm/Cargo.toml
+COPY zkvm/contract-core/ /src/zkvm/contract-core/
+WORKDIR /src/verifier-service
+COPY verifier-service/ ./
+
+RUN --mount=type=cache,target=/root/.cargo/registry \
+    cargo build --locked --release && install -Dm755 target/release/verifier-service /out/verifier-service && rm -rf target
+
+FROM guest-source AS host-dev
+COPY --from=canonical-build /out/evidence/ /evidence/
+RUN --mount=type=cache,target=/root/.cargo/registry <<'DEV'
+cargo build --locked --release -p host --bin host
+(cd "$(dirname "$GUEST_ELF")" && sha256sum -c /evidence/guest.sha256)
+target/release/host --print-image-id --json | diff /evidence/image-id.json -
+install -Dm755 target/release/host /out/host
+install -m755 "$CARGO_HOME/bin/r0vm" /out/r0vm
+rm -rf "$CARGO_TARGET_DIR"
+DEV
+
+FROM scratch AS cli-binaries
+COPY --from=host-dev /out/ /
+COPY --from=verifier-dev /out/verifier-service /
+
+FROM amazonlinux AS cuda-tools
+
+# AL2023 resolves against the immutable release snapshot recorded in system-release.
+RUN test "$(rpm -q --qf '%{VERSION}' system-release)" = 2023.12.20261120 && \
+    dnf -y --disablerepo='*' --enablerepo=amazonlinux --setopt=install_weak_deps=False install \
+        binutils clang gcc-c++ gnupg2-minimal gzip protobuf-compiler tar && dnf clean all
+
+# CUDA 12.8 Update 1. Pin the complete NVIDIA RPM closure, including the three
+# configuration RPMs whose dependencies in cudart have no upper version bound.
+RUN <<'CUDA'
+repo=https://developer.download.nvidia.com/compute/cuda/repos/amzn2023/x86_64
+key=/etc/pki/rpm-gpg/NVIDIA-CUDA
+curl --fail --location --retry 3 "$repo/D42D0685.pub" -o "$key"
+fingerprints=$(gpg --batch --show-keys --with-colons "$key" | awk -F: '$1=="fpr" {print $10}')
+test "$fingerprints" = 610C7B14E068A878070DA4E99CD0A493D42D0685
+rpm --import "$key"
+cat > /etc/yum.repos.d/cuda.repo <<REPO
+[cuda]
+name=NVIDIA CUDA Amazon Linux 2023 x86_64
+baseurl=$repo
+enabled=0
+repo_gpgcheck=1
+gpgcheck=1
+gpgkey=file://$key
+REPO
+# gcc-c++ and the OS dependencies are already installed. Only this signed
+# NVIDIA repository participates in the second transaction.
+dnf -y --disablerepo='*' --enablerepo=cuda --setopt=install_weak_deps=False install \
+    cuda-{nvcc,nvvm,crt}-12-8-12.8.93-1.x86_64 \
+    cuda-{cccl,cudart,cudart-devel,driver-devel,cuobjdump}-12-8-12.8.90-1.x86_64 \
+    cuda-toolkit{,-12,-12-8}-config-common-12.8.90-1.noarch
+dnf clean all
+CUDA
+
+ENV CUDA_HOME=/usr/local/cuda-12.8 CUDA_PATH=/usr/local/cuda-12.8 \
+    LIBRARY_PATH=/usr/local/cuda-12.8/lib64/stubs LIBCLANG_PATH=/usr/lib64 \
+    CARGO_HOME=/opt/cargo RUSTUP_HOME=/opt/rustup \
+    PATH=/opt/cargo/bin:/usr/local/cuda-12.8/bin:${PATH}
+RUN <<'TOOLS'
+test "$(getconf GNU_LIBC_VERSION)" = 'glibc 2.34'
+test "$(g++ -dumpfullversion)" = 11.5.0
+test -s "$CUDA_HOME/lib64/libcudart_static.a"
+test -s "$LIBRARY_PATH/libcuda.so"
+python3 -c "import ctypes; ctypes.CDLL('/usr/lib64/libclang.so.15')"
+protoc --version
+nvcc --version | grep 'V12.8.93'
+curl -fLsS --retry 3 https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init -o /tmp/rustup-init
+echo 'b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55  /tmp/rustup-init' | sha256sum -c -
+chmod 755 /tmp/rustup-init
+/tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain none
+rm /tmp/rustup-init
+TOOLS
+
+FROM cuda-tools AS r0vm-source
+WORKDIR /src
+ARG RISC0_COMMIT=22c5fb90522cb4d9427d4af6c05e747d20be2b7f
+RUN <<'SOURCE'
+curl -fLsS --retry 3 "https://codeload.github.com/risc0/risc0/tar.gz/$RISC0_COMMIT" -o /tmp/risc0.tgz
+echo '02866be8d19635d8aa341f13fd4de555d1139b43efeffa4add1de278f5165495  /tmp/risc0.tgz' | sha256sum -c -
+test "$(python3 -c "import tarfile; print(tarfile.open('/tmp/risc0.tgz').pax_headers['comment'])")" = "$RISC0_COMMIT"
+tar -xzf /tmp/risc0.tgz --strip-components=1
+rm /tmp/risc0.tgz
+fetch_lfs() {
+    local path="risc0/circuit/$1/src/zkrs.tar.xz" sha="$2"
+    grep -Fx "oid sha256:$sha" "$path"
+    curl -fLsS --retry 3 "https://media.githubusercontent.com/media/risc0/risc0/$RISC0_COMMIT/$path" -o "$path"
+    echo "$sha  $path" | sha256sum -c -
+}
+fetch_lfs recursion-zkrs 53388c58fc04788baac51db69283bedc0c4293480d0455e400313dfc4dd226c2
+fetch_lfs recursion-control-zkrs 202fd7e78e4fc900da18bee048164bfe4ee428d95aa33a0d61a9c002dba9187f
+# No default Rust. Resolve the checked source's rust-toolchain.toml in /src.
+rustup toolchain install --no-self-update
+rustc --version
+cargo --version
+SOURCE
+
+ARG NVCC_APPEND_FLAGS="--generate-code=arch=compute_89,code=sm_89 --generate-code=arch=compute_86,code=sm_86 --generate-code=arch=compute_75,code=sm_75"
+ENV NVCC_APPEND_FLAGS="${NVCC_APPEND_FLAGS}" RISC0_CUDART_LINKAGE=static CARGO_BUILD_JOBS=8
+ENV NVCC=/usr/local/bin/r0vm-nvcc
+# ffi.cu includes <cassert> inside namespace sppark::bn254. With glibc 2.34
+# that redeclares the host function there. Import the real system header once
+# at file scope for this crate; keep both host and device assertions enabled.
+RUN <<'COMPILER'
+mkdir -p /usr/local/include /usr/local/bin
+cat > /usr/local/include/groth16-assert.h <<'HEADER'
+#ifdef NDEBUG
+#error Groth16 device assertions must be enabled
+#endif
+#import <assert.h>
+HEADER
+cat > "$NVCC" <<'SH'
+#!/bin/sh
+if [ "${CARGO_PKG_NAME:-}" = risc0-groth16-sys ]; then
+    for arg do
+        case "$arg" in
+            *.cu) set -- --pre-include=/usr/local/include/groth16-assert.h "$@"; break ;;
+        esac
+    done
+fi
+exec /usr/local/cuda-12.8/bin/nvcc "$@"
+SH
+chmod 755 "$NVCC"
+COMPILER
+
+FROM r0vm-source AS r0vm-build
+RUN --mount=type=cache,target=/opt/cargo/registry \
+    cargo build --manifest-path risc0/r0vm/Cargo.toml --bin r0vm --release --features cuda --locked && \
+    install -Dm755 target/release/r0vm /out/usr/local/bin/r0vm && rm -rf target
+
+FROM r0vm-build AS r0vm-checks
+RUN <<'CHECK'
+bin=/out/usr/local/bin/r0vm
+evidence=/out/usr/local/share/r0vm
+mkdir -p "$evidence" /tmp/version-loader
+# The toolkit stub has SONAME libcuda.so.1, but its filename is libcuda.so.
+# --version only loads symbols. Never run a proof with this loader path.
+ln -s "$LIBRARY_PATH/libcuda.so" /tmp/version-loader/libcuda.so.1
+LD_LIBRARY_PATH=/tmp/version-loader "$bin" --version | tee "$evidence/version.txt"
+grep -Fx 'risc0-r0vm 3.1.0' "$evidence/version.txt"
+rm -r /tmp/version-loader
+
+readelf -dW "$bin" | sed -n 's/.*(NEEDED).*\[\([^]]*\)\]/\1/p' | tee "$evidence/needed.txt"
+grep -Fx 'libcuda.so.1' "$evidence/needed.txt"
+if grep -E '^libcudart\.so' "$evidence/needed.txt"; then exit 1; fi
+cuobjdump --list-elf "$bin" | tee "$evidence/cubins.txt"
+archs=$(grep -oE 'sm_[0-9]+[a-z]*\.cubin' "$evidence/cubins.txt" | sort -u)
+test "$archs" = $'sm_75.cubin\nsm_86.cubin\nsm_89.cubin'
+
+readelf -VW "$bin" | sed -n 's/.*Name: \(GLIBC_[^ ]*\).*/\1/p' | sort -Vu | tee "$evidence/glibc.txt"
+# Reject unknown ABI names and compare all version components numerically.
+python3 - "$evidence/glibc.txt" <<'PY'
+import re, sys
+versions = open(sys.argv[1]).read().splitlines()
+if not versions:
+    sys.exit("No glibc version needs found")
+for name in versions:
+    if not re.fullmatch(r"GLIBC_[0-9]+(?:\.[0-9]+)+", name) or tuple(map(int, name[6:].split("."))) > (2, 34):
+        sys.exit(f"Unsupported glibc requirement: {name}")
+PY
+printf '%s | cubins %s | highest glibc %s | driver dependency libcuda.so.1\n' \
+    "$(cat "$evidence/version.txt")" "$(echo "$archs" | paste -sd,)" "$(tail -1 "$evidence/glibc.txt")"
+CHECK
+
+FROM app-rust AS adapter-build
+WORKDIR /src/zkvm
+COPY zkvm/ ./
+RUN --mount=type=cache,target=/root/.cargo/registry \
+    cargo build --locked --release -p prover-runtime && \
+    install -Dm755 target/release/prover-runtime /out/prover-runtime && rm -rf target
+
+FROM build-base AS aws-cli
+RUN <<'AWSCLI'
+curl -fLsS --retry 3 https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.42.4.zip -o /tmp/aws.zip
+echo '8998885d7fc32370c50efc2e44746c34b222a03d70015113a5554f98be79165c  /tmp/aws.zip' | sha256sum -c -
+unzip -q /tmp/aws.zip -d /tmp
+/tmp/aws/install --install-dir /opt/aws-cli --bin-dir /usr/local/bin
+aws --version
+rm -rf /tmp/aws /tmp/aws.zip
+AWSCLI
+
+FROM amazonlinux AS runtime
+RUN dnf -y --disablerepo='*' --enablerepo=amazonlinux --setopt=install_weak_deps=False install \
+        ca-certificates diffutils jq libstdc++ python3 util-linux zip && dnf clean all
+COPY --from=aws-cli /opt/aws-cli/ /opt/aws-cli/
+# Numeric COPY --chmod also sets the mode of any destination directories it creates.
+RUN ln -s /opt/aws-cli/v2/current/bin/aws /usr/local/bin/aws && aws --version && \
+    install -d -m 0755 /opt/zkvm/share
+COPY --from=r0vm-checks /out/usr/local/bin/r0vm /opt/risc0/bin/r0vm
+COPY --from=canonical-build /out/bin/ /opt/zkvm/bin/
+COPY --from=adapter-build /out/prover-runtime /opt/zkvm/bin/
+COPY --chmod=0555 infra/docker/entrypoint.sh infra/docker/initialize-prover.sh /opt/zkvm/bin/
+COPY --chmod=0444 packages/verification/src/verification/public-bundle-manifest.json public/imageId-mapping.json /opt/zkvm/share/
+ENV HOME=/tmp RISC0_HOME=/opt/risc0 RISC0_SERVER_PATH=/opt/risc0/bin/r0vm RISC0_PROVER=ipc \
+    PROVER_ARTIFACT_TOOL_BIN=/opt/zkvm/bin/prover-artifacts
+RUN --mount=from=canonical-build,source=/out/evidence,target=/evidence,readonly \
+    jq -e --slurpfile m /opt/zkvm/share/imageId-mapping.json \
+        '. == $m[0].mappings[$m[0].current]' /evidence/guest-build.json && \
+    test "$(uname -m)" = x86_64 && \
+    for bin in /opt/zkvm/bin/{host,prover-artifacts,prover-runtime}; do \
+        deps=$(ldd "$bin") && ! grep -q 'not found' <<< "$deps" || exit 1; \
+    done && \
+    /opt/zkvm/bin/host --print-image-id --json | jq -e --slurpfile m /opt/zkvm/share/imageId-mapping.json \
+        '(.methodVersion|tostring) == $m[0].current and .imageId == $m[0].mappings[$m[0].current].imageId' && \
+    setpriv --no-new-privs true && timeout --version
+ENTRYPOINT ["/opt/zkvm/bin/prover-runtime"]

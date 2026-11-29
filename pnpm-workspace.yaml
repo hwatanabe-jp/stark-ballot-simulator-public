@@ -1,0 +1,116 @@
+packages:
+  - '.'
+  - 'apps/*'
+  - 'packages/*'
+  - 'scripts'
+
+# Apps, packages, and repository scripts own explicit workspace boundaries.
+# Root commands remain the orchestration authority for repository-level gates.
+strictDepBuilds: true
+disallowWorkspaceCycles: true
+# Keep dependency-state semantics identical in CI and local shells. Commands
+# reject stale installs instead of mutating the workspace through an implicit install.
+enableGlobalVirtualStore: false
+verifyDepsBeforeRun: error
+# These tasks consume workspace source directly, so they need no predecessor
+# build or same-name dependency task. Bound heavy compiler and runner processes;
+# Vitest still owns parallel test-file execution within each invocation.
+tasks:
+  lint:
+    dependsOn: []
+    concurrency: 1
+  type-check:
+    dependsOn: []
+    concurrency: 2
+  test:
+    dependsOn: []
+    concurrency: 1
+  # Cache the root's complete type gate as one unit. The default input set
+  # includes all tracked and untracked, non-ignored files below the root,
+  # covering shared configs, workspace sources, patches, and generated contracts.
+  type-system:verify:
+    dependsOn: []
+    outputs: []
+    env: [NODE_OPTIONS, NODE_PATH, CI]
+
+pipelines:
+  local-types: [type-system:verify]
+
+# Keep transient registry latency below 30 seconds out of otherwise clean CI
+# logs. Fetch timeout, retries, and integrity admission remain unchanged.
+fetchWarnTimeoutMs: 30000
+# testcontainers 12.2.2 still resolves archiver 7 -> archiver-utils 5.0.2,
+# whose latest release requires glob 10. Keep the exact reviewed warning muted
+# until that upstream dependency range admits a supported glob release.
+allowedDeprecatedVersions:
+  glob: '10.5.0'
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+trustPolicy: no-downgrade
+# Installs and dependency mutations remove exact exceptions no longer used.
+trustPolicyExcludePrune: true
+trustPolicyExclude:
+  # Reviewed legacy transitive dependencies that predate current npm trust
+  # evidence expectations. Keep these pinned to exact versions so future trust
+  # downgrades still fail closed.
+  - 'semver@6.3.1'
+
+# Keep GitHub Actions on the same update path as registry dependencies. pnpm
+# preserves exact commit pins and refreshes the release tag comments.
+update:
+  githubActions: true
+
+catalogs:
+  aws-sdk:
+    '@aws-sdk/client-dynamodb': 3.1178.0
+    '@aws-sdk/client-s3': 3.1178.0
+    '@aws-sdk/client-secrets-manager': 3.1178.0
+    '@aws-sdk/client-sfn': 3.1178.0
+    '@aws-sdk/client-sqs': 3.1178.0
+    '@aws-sdk/client-ssm': 3.1178.0
+    '@aws-sdk/lib-dynamodb': 3.1178.0
+  crypto-testing:
+    '@noble/hashes': 2.4.0
+    fast-check: '4.11.0'
+  react:
+    '@marsidev/react-turnstile': 1.6.3
+    '@testing-library/react': 16.3.3
+    '@testing-library/user-event': 14.6.13
+    lucide-react: 1.82.0
+    react: '19.3.1'
+    react-dom: '19.3.1'
+    react-router: 8.5.3
+  storybook:
+    '@storybook/react': 10.6.9
+    storybook: 10.6.9
+    '@storybook/react-vite': 10.6.9
+  testing:
+    oxfmt: 0.80.0
+    oxc-parser: '0.160.0'
+    '@vitest/coverage-v8': '5.1.2'
+    typescript: '7.0.2'
+    vitest: '5.1.2'
+
+# Storybook restores the line positions of two bundled type-error directives.
+patchedDependencies:
+  '@storybook/react@10.6.9': patches/storybook-react.patch
+
+overrides:
+  '@smithy/types': 4.20.0
+  'brace-expansion@^2.0.0': 2.1.8
+
+peerDependencyRules:
+  allowedVersions:
+    react: '19'
+    react-dom: '19'
+
+allowBuilds:
+  '@parcel/watcher': true
+  esbuild: true
+  sharp: true
+  unrs-resolver: true
+  core-js: false
+  classic-level: false
+  cpu-features: false
+  protobufjs: false
+  ssh2: false

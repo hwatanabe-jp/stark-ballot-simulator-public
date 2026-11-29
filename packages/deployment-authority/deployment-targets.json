@@ -1,0 +1,156 @@
+{
+  "configurationType": "deployment-target-configuration",
+  "allowedTargets": {
+    "stark-dev/develop": {
+      "targetKey": "stark-dev/develop",
+      "accountId": "000000000000",
+      "projectId": "stark-ballot-simulator",
+      "resourcePrefix": "stark-ballot-simulator-stark-dev-develop",
+      "stateNamespace": "stark-ballot-simulator/stark-dev/develop",
+      "artifactNamespace": "stark-ballot-simulator/stark-dev/develop",
+      "partition": "aws",
+      "accountLabel": "stark-dev",
+      "region": "ap-northeast-1",
+      "environmentId": "develop",
+      "environmentTier": "development",
+      "operatorPermissionSetName": "stark-dev-operator",
+      "sourceProvider": "github",
+      "repository": "hwatanabe-jp/stark-ballot-simulator",
+      "repositoryUrl": "https://github.com/hwatanabe-jp/stark-ballot-simulator",
+      "sourceBranch": "develop",
+      "sourceAction": "Source",
+      "sharedNames": {
+        "frontendBucket": "stark-ballot-simulator-stark-dev-develop-static-frontend",
+        "proofBucket": "stark-ballot-simulator-stark-dev-develop-proof-artifacts",
+        "proverFunction": "stark-ballot-simulator-stark-dev-develop-prover",
+        "proverRepository": "stark-ballot-simulator-stark-dev-develop/prover",
+        "runtimeConfigReferencePrefix": "/stark-ballot-simulator/stark-dev/develop/app/config",
+        "runtimeNamePrefix": "stark-ballot-simulator-stark-dev-develop",
+        "runtimeSecretReferencePrefix": "/stark-ballot-simulator/stark-dev/develop/app/secrets",
+        "signatureRuntimeNamePrefix": "stark-ballot-sim-stark-dev-develop",
+        "signatureVerifierPermissionsBoundary": "stark-ballot-simulator-image-signature-verifier-boundary-stark-dev-develop",
+        "signatureVerifierRole": "stark-ballot-sim-stark-dev-develop-image-signature-verifier-role",
+        "signerProfile": "stark_ballot_simulator_stark_dev_develop_ecr",
+        "terraformStateBucket": "stark-ballot-simulator-tfstate-stark-dev-develop-000000000000",
+        "terraformStateKmsAlias": "alias/stark-ballot-simulator-tfstate-stark-dev-develop",
+        "targetLambdaFunctions": {
+          "finalizationWriter": "stark-ballot-simulator-stark-dev-develop-finalization-writer",
+          "imageSignatureVerifier": "stark-ballot-sim-stark-dev-develop-image-signature-verifier",
+          "proofDispatcher": "stark-ballot-simulator-stark-dev-develop-proof-dispatcher",
+          "publicApi": "stark-ballot-simulator-stark-dev-develop-public-api",
+          "opsLedgerWriter": "stark-ballot-simulator-stark-dev-develop-semaphore-janitor",
+          "verificationWorker": "stark-ballot-simulator-stark-dev-develop-verification-worker"
+        },
+        "targetLogGroups": {
+          "finalizationWriter": "/aws/lambda/stark-ballot-simulator-stark-dev-develop-finalization-writer",
+          "imageSignatureVerifier": "/aws/lambda/stark-ballot-sim-stark-dev-develop-image-signature-verifier",
+          "opsLedger": "/aws/events/stark-ballot-simulator-stark-dev-develop-ops-ledger",
+          "proofDispatcher": "/aws/lambda/stark-ballot-simulator-stark-dev-develop-proof-dispatcher",
+          "prover": "/aws/lambda/stark-ballot-simulator-stark-dev-develop-prover",
+          "publicApi": "/aws/lambda/stark-ballot-simulator-stark-dev-develop-public-api",
+          "opsLedgerWriter": "/aws/lambda/stark-ballot-simulator-stark-dev-develop-semaphore-janitor",
+          "verificationWorker": "/aws/lambda/stark-ballot-simulator-stark-dev-develop-verification-worker"
+        }
+      },
+      "lanes": {
+        "bootstrap": {
+          "scope": "bootstrap",
+          "stateIdentity": "stark-dev/develop/bootstrap",
+          "backendKey": "stark-ballot-simulator/stark-dev/develop/bootstrap/terraform.tfstate"
+        },
+        "foundation": {
+          "scope": "foundation",
+          "stateIdentity": "stark-dev/develop/foundation",
+          "backendKey": "stark-ballot-simulator/stark-dev/develop/foundation/terraform.tfstate"
+        },
+        "app": {
+          "scope": "app",
+          "stateIdentity": "stark-dev/develop/app",
+          "backendKey": "stark-ballot-simulator/stark-dev/develop/app/terraform.tfstate",
+          "names": {
+            "pipeline": "stark-ballot-simulator-pipeline-stark-dev-develop-app",
+            "artifactBucket": "sbs-app-exec-artifacts-stark-dev-develop-000000000000",
+            "artifactKmsAlias": "alias/stark-ballot-simulator-pipeline-stark-dev-develop-app-artifacts"
+          }
+        }
+      }
+    },
+    "stark-prod/main": {
+      "targetKey": "stark-prod/main",
+      "accountId": "111111111111",
+      "projectId": "stark-ballot-simulator",
+      "resourcePrefix": "stark-ballot-simulator-stark-prod-main",
+      "stateNamespace": "stark-ballot-simulator/stark-prod/main",
+      "artifactNamespace": "stark-ballot-simulator/stark-prod/main",
+      "partition": "aws",
+      "accountLabel": "stark-prod",
+      "region": "ap-northeast-1",
+      "environmentId": "main",
+      "environmentTier": "production",
+      "operatorPermissionSetName": "stark-prod-operator",
+      "sourceProvider": "github",
+      "repository": "hwatanabe-jp/stark-ballot-simulator",
+      "repositoryUrl": "https://github.com/hwatanabe-jp/stark-ballot-simulator",
+      "sourceBranch": "main",
+      "sourceAction": "Source",
+      "sharedNames": {
+        "frontendBucket": "stark-ballot-simulator-stark-prod-main-static-frontend",
+        "proofBucket": "stark-ballot-simulator-stark-prod-main-proof-artifacts",
+        "proverFunction": "stark-ballot-simulator-stark-prod-main-prover",
+        "proverRepository": "stark-ballot-simulator-stark-prod-main/prover",
+        "runtimeConfigReferencePrefix": "/stark-ballot-simulator/stark-prod/main/app/config",
+        "runtimeNamePrefix": "stark-ballot-simulator-stark-prod-main",
+        "runtimeSecretReferencePrefix": "/stark-ballot-simulator/stark-prod/main/app/secrets",
+        "signatureRuntimeNamePrefix": "stark-ballot-sim-stark-prod-main",
+        "signatureVerifierPermissionsBoundary": "stark-ballot-simulator-image-signature-verifier-boundary-stark-prod-main",
+        "signatureVerifierRole": "stark-ballot-sim-stark-prod-main-image-signature-verifier-role",
+        "signerProfile": "stark_ballot_simulator_stark_prod_main_ecr",
+        "terraformStateBucket": "stark-ballot-simulator-tfstate-stark-prod-main-111111111111",
+        "terraformStateKmsAlias": "alias/stark-ballot-simulator-tfstate-stark-prod-main",
+        "targetLambdaFunctions": {
+          "finalizationWriter": "stark-ballot-simulator-stark-prod-main-finalization-writer",
+          "imageSignatureVerifier": "stark-ballot-sim-stark-prod-main-image-signature-verifier",
+          "proofDispatcher": "stark-ballot-simulator-stark-prod-main-proof-dispatcher",
+          "publicApi": "stark-ballot-simulator-stark-prod-main-public-api",
+          "opsLedgerWriter": "stark-ballot-simulator-stark-prod-main-semaphore-janitor",
+          "verificationWorker": "stark-ballot-simulator-stark-prod-main-verification-worker"
+        },
+        "targetLogGroups": {
+          "finalizationWriter": "/aws/lambda/stark-ballot-simulator-stark-prod-main-finalization-writer",
+          "imageSignatureVerifier": "/aws/lambda/stark-ballot-sim-stark-prod-main-image-signature-verifier",
+          "opsLedger": "/aws/events/stark-ballot-simulator-stark-prod-main-ops-ledger",
+          "proofDispatcher": "/aws/lambda/stark-ballot-simulator-stark-prod-main-proof-dispatcher",
+          "prover": "/aws/lambda/stark-ballot-simulator-stark-prod-main-prover",
+          "publicApi": "/aws/lambda/stark-ballot-simulator-stark-prod-main-public-api",
+          "opsLedgerWriter": "/aws/lambda/stark-ballot-simulator-stark-prod-main-semaphore-janitor",
+          "verificationWorker": "/aws/lambda/stark-ballot-simulator-stark-prod-main-verification-worker"
+        }
+      },
+      "lanes": {
+        "bootstrap": {
+          "scope": "bootstrap",
+          "stateIdentity": "stark-prod/main/bootstrap",
+          "backendKey": "stark-ballot-simulator/stark-prod/main/bootstrap/terraform.tfstate"
+        },
+        "foundation": {
+          "scope": "foundation",
+          "stateIdentity": "stark-prod/main/foundation",
+          "backendKey": "stark-ballot-simulator/stark-prod/main/foundation/terraform.tfstate"
+        },
+        "app": {
+          "scope": "app",
+          "stateIdentity": "stark-prod/main/app",
+          "backendKey": "stark-ballot-simulator/stark-prod/main/app/terraform.tfstate",
+          "names": {
+            "pipeline": "stark-ballot-simulator-pipeline-stark-prod-main-app",
+            "artifactBucket": "sbs-app-exec-artifacts-stark-prod-main-111111111111",
+            "artifactKmsAlias": "alias/stark-ballot-simulator-pipeline-stark-prod-main-app-artifacts"
+          }
+        }
+      },
+      "productionPolicy": {
+        "foundationPublicSubnetException": "accepted-for-production-prover-egress"
+      }
+    }
+  }
+}

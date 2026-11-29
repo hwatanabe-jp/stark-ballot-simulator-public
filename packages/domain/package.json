@@ -1,0 +1,33 @@
+{
+  "name": "@stark-ballot/domain",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bot/*": "./src/lib/bot/*",
+    "./bulletin/*": "./src/lib/bulletin/*",
+    "./constants/*": "./src/shared/*",
+    "./crypto/sha256Commitment": "./src/lib/crypto/sha256Commitment.ts",
+    "./finalize/*": "./src/lib/finalize/*",
+    "./scenarios/*": "./src/lib/scenarios/*",
+    "./security/sessionCapabilityToken": "./src/lib/security/sessionCapabilityToken.ts",
+    "./session/*": "./src/lib/session/*",
+    "./shared/*": "./src/shared/*",
+    "./types/*": "./src/types/*",
+    "./utils/hex": "./src/lib/utils/hex.ts",
+    "./vote/*": "./src/lib/vote/*"
+  },
+  "scripts": {
+    "lint": "pnpm --dir ../.. exec oxlint packages/domain",
+    "test": "pnpm --dir ../.. exec vitest run --config vitest.config.ts --project @stark-ballot/domain",
+    "type-check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@stark-ballot/crypto-primitives": "workspace:*",
+    "@stark-ballot/merkle": "workspace:*",
+    "@stark-ballot/validation": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "catalog:testing"
+  }
+}
