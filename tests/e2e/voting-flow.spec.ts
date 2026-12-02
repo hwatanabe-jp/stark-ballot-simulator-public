@@ -66,6 +66,44 @@ test.describe('STARK Ballot Simulator E2E Voting Flow', () => {
     await expect(aggregatePage.waitingStatus).toHaveCount(0);
   });
 
+  test('fails Recorded and the summary when the saved cast index differs from the receipt @smoke', async ({ page }) => {
+    await homePage.goto('/');
+    await homePage.clickStart();
+    await votePage.selectChoice('A');
+    await votePage.submitVote();
+    await votePage.waitForBotVotingComplete();
+    await aggregatePage.selectScenario('S0');
+    await aggregatePage.runAggregation();
+    await resultPage.waitForPageReady();
+    await page.evaluate(() => {
+      const raw = localStorage.getItem('starkBallotSession');
+      if (!raw) throw new Error('Expected the cast session');
+      const session: unknown = JSON.parse(raw);
+      if (
+        !session ||
+        typeof session !== 'object' ||
+        !('bulletinIndex' in session) ||
+        typeof session.bulletinIndex !== 'number'
+      ) {
+        throw new Error('Expected a saved cast index');
+      }
+      localStorage.setItem(
+        'starkBallotSession',
+        JSON.stringify({ ...session, bulletinIndex: session.bulletinIndex + 1 }),
+      );
+    });
+    await resultPage.startVerification();
+    const rows = ['recorded_consistency_proof', 'recorded_root_at_cast_consistent'] as const;
+    await verifyPage.waitForVerificationComplete(rows);
+    await expect
+      .poll(() => verifyPage.getVerificationResult(rows, ['recorded_as_cast']))
+      .toMatchObject({
+        summaryStatus: 'failed',
+        checkStatuses: { recorded_consistency_proof: 'failed', recorded_root_at_cast_consistent: 'failed' },
+        stepStatuses: { recorded_as_cast: 'failed' },
+      });
+  });
+
   // Run test for each scenario
   for (const scenario of TEST_SCENARIOS) {
     const testName = `${scenario.name}${scenario.smoke ? ' @smoke' : ''}`;

@@ -1,8 +1,8 @@
 # GPU prover runtime contract
 
-The App state machine calls the x86_64 prover synchronously on Lambda Managed
-Instances. This document specifies the image and invocation contract for that
-integration. Deployment wiring and live acceptance are separate work.
+App Terraform configures the state machine to call the published x86_64 prover
+synchronously on Lambda Managed Instances. Pipeline Smoke checks the published
+function and state machine against the plan.
 
 ## Image and startup
 
@@ -15,7 +15,8 @@ source. It compiles the locked upstream graph with the CUDA feature and a
 Groth16-specific nvcc pre-include. The build checks the r0vm version, cubins
 (sm_75, sm_86, sm_89), glibc requirements and dynamic driver dependency. This
 stage has no repository-source COPY. Only its checked r0vm binary enters the
-runtime. Lambda injects the driver. See the [CUDA notice](../../THIRD_PARTY_NOTICES.md#cuda-prover).
+runtime. The image assumes Lambda supplies `libcuda.so.1`. Without it, `r0vm`
+cannot load. See the [CUDA notice](../../THIRD_PARTY_NOTICES.md#cuda-prover).
 
 On a RISC Zero upgrade, record any change in the upstream checkout's Rust
 compiler for `rzup` and CUDA `r0vm` (1.97.1 for 3.1.0). Change the modified
@@ -27,23 +28,25 @@ on the upstream header order with glibc 2.34. Keep host and device assertions
 enabled for that check.
 
 The canonical build supplies the production host and artifact tool. Runtime
-assembly checks the embedded method and ImageID against the deployed mapping.
+assembly checks the embedded method and ImageID against `public/imageId-mapping.json`
+copied from the selected source checkout.
 Canonical prover CI also compares the guest ELF hash, development host and
 production evidence. The adapter belongs to the zkVM Cargo workspace and its
 license inventory. Linux Rust Tests runs its process tests with the pinned workspace
 toolchain.
 
 Use one T4, 3 vCPUs, 12 GiB of function memory, a 300-second function timeout,
-and per-execution-environment concurrency 1. The function runs as a non-root user
-(measured 993:990) with a read-only root filesystem and writable `/tmp`.
+and per-execution-environment concurrency 1. The runtime assumes a non-root
+user, a read-only root filesystem and writable `/tmp`. It rejects root at
+startup and retires if it cannot create or clear its private workspace.
 
-| Supplied by Lambda                                                                                             | Use                                                                                                                                                                     |
-| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AWS_ACCOUNT_ID, AWS_REGION                                                                                     | Twelve-digit artifact owner and region for the salt, writer, and state machine                                                                                          |
-| AWS_LAMBDA_MAX_CONCURRENCY                                                                                     | Must equal `1`                                                                                                                                                          |
-| AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN                                                    | Execution-role credentials observed in the managed environment. Each initializer or invocation shell receives the values read from the adapter environment at its spawn |
-| AWS_LAMBDA_RUNTIME_API, AWS_LAMBDA_FUNCTION_NAME, AWS_LAMBDA_FUNCTION_VERSION, AWS_LAMBDA_FUNCTION_MEMORY_SIZE | Runtime client endpoint and function metadata                                                                                                                           |
-| Invocation ID and absolute deadline                                                                            | Runtime API context for each request                                                                                                                                    |
+| Supplied by Lambda                                                                                             | Use                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| AWS_ACCOUNT_ID, AWS_REGION                                                                                     | Twelve-digit artifact owner and region for the salt, writer, and state machine                                               |
+| AWS_LAMBDA_MAX_CONCURRENCY                                                                                     | Must equal `1`                                                                                                               |
+| AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN                                                    | Required execution-role credentials. The adapter reads its environment for each initializer or invocation shell it launches. |
+| AWS_LAMBDA_RUNTIME_API, AWS_LAMBDA_FUNCTION_NAME, AWS_LAMBDA_FUNCTION_VERSION, AWS_LAMBDA_FUNCTION_MEMORY_SIZE | Runtime client endpoint and function metadata                                                                                |
+| Invocation ID and absolute deadline                                                                            | Runtime API context for each request                                                                                         |
 
 | Set in function configuration   | Accepted value or source                                                                                                                       |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -54,20 +57,19 @@ and per-execution-environment concurrency 1. The function runs as a non-root use
 | RUNTIME_DEPLOYMENT_ENV          | `develop` or `main`                                                                                                                            |
 | DEPLOYMENT_ID, APP_SOURCE_SHA   | `dep_` and 32 lowercase hex digits, and full lowercase Git SHA respectively                                                                    |
 | DEPLOY_MODE                     | `normal` or `rollback`                                                                                                                         |
-| LOG_IP_HASH_SALT_REF            | Target's existing Secrets Manager name for `app/secrets/log-ip-hash-salt`, scoped to the deployment tier                                       |
+| LOG_IP_HASH_SALT_REF            | Target's SSM parameter name for `app/secrets/log-ip-hash-salt`, scoped to the deployment tier                                                  |
 
 The adapter owns the prover profile. It sets `RUNTIME_PROFILE=target-aws-async`
 for its children even when the application uses `target-aws-async-quiesced`.
-Omit the variable from function configuration. Publication was observed to start
-one environment before the requested zero minimum took effect about two minutes
-later. That environment must finish initialization during a quiesced deployment.
+Omit the variable from function configuration. The prover must initialize even
+during a quiesced deployment because publication can start an environment before the zero minimum takes effect.
 
 Before polling, the adapter disables core dumps, registers as a child subreaper,
 checks for surviving processes, clears scratch, and runs its initializer with
 no new privileges. The initializer checks the image files, initializes the injected
 CUDA driver, requires one device, checks the `r0vm` version, and reads the salt
-once using the execution role. The returned secret name and ARN must match the
-reference, account and region. The salt stays in memory and the private child
+once using the execution role. The returned parameter name, ARN and `SecureString`
+type must match the reference, account and region. The salt stays in memory and the private child
 environment. A 45-second watchdog bounds initialization.
 
 Initialization failure and subsequent runtime retirement exit with status 1
@@ -108,15 +110,15 @@ The machine, session-scoped input key and output prefix must match exactly.
 The request ID comes from Lambda context. The event cannot supply shell
 arguments, static configuration, local paths or credentials.
 
-A digest mismatch returns the function error `ImageDigestMismatch` before
-writer admission, private input access or shell launch. Invalid events return
-`InvalidProverRequest`. A match binds the caller's verified digest to the
-configured image. The deployment owner must bind that setting to the actual
-image digest on every update.
+The adapter reads `imageDigest` first. A mismatch returns `ImageDigestMismatch`
+before other field checks, shell launch, writer admission or private input access.
+An unreadable digest or an invalid request with a matching digest returns
+`InvalidProverRequest`. On every update, the deployment owner must bind the configured digest to the published image.
 
-The successful response payload is JSON `null`. A failed attempt raises a
-function error with constant type and message `ProverTaskFailed`. Treat function
-errors and ambiguous service failures as terminal. Retry only a service throttle
+The successful response payload is JSON `null`. An unsuccessful supervised task
+raises a function error with type and message `ProverTaskFailed`. The runtime
+retires if supervision fails, the worker fails or the watchdog expires. Treat
+function errors and ambiguous service failures as terminal. Retry only a service throttle
 that guarantees execution never started. Artifact references already belong
 to the caller. Request bytes, shell diagnostics, secret values and artifact
 locations are excluded from responses and function logs.
@@ -135,14 +137,16 @@ locations are excluded from responses and function logs.
    metadata, admission files and public ZIP staging all belong to this request.
    Outputs are under its `output/`. Shell data streams are suppressed. Only the
    entrypoint's structured JSON log and summary records are forwarded.
-3. The shell requires the writer's matching RUNNING response before fetching
-   input or installing failure-marker handling. It runs the production host
-   with the CUDA IPC prover, a 120-second host timeout and 10-second kill grace.
+3. The shell sends the writer a `RUNNING` request. Before fetching input or
+   installing failure-marker handling, it requires `status: "success"`,
+   `state.status: "running"` and matching session and finalization IDs. It runs
+   the production host with the CUDA IPC prover, a 120-second host timeout and 10-second kill grace.
    ZIP membership inspection and expected S3 owner checks precede delivery.
    A post-admission error attempts to publish the bounded, create-only
    [failure marker](prover-failure-marker-contract.json). A concurrent signal
    after durable publication preserves success. A hard kill can prevent marker
-   delivery. The caller handles a missing marker as an unclassified failure.
+   delivery. For `PROVER_TASK_FAILED`, the writer uses a valid marker's category
+   and falls back to `prover_execution` if the marker is missing or invalid.
 4. The adapter sends TERM to the shell group 25 seconds before the invocation
    deadline, then KILL after 10 seconds. Once the shell exits, it kills and reaps
    any adopted descendants, including separate process groups and sessions.
@@ -154,8 +158,10 @@ locations are excluded from responses and function logs.
 
 ### Process ownership and replacement
 
-With the Linux child subreaper registered, orphaned descendants are adopted
-even if they change process groups or call `setsid`. The reaper waits for all
+The adapter assumes Linux permits `PR_SET_CHILD_SUBREAPER` and `setpriv --no-new-privs`
+and lists adopted children in `/proc/self/task/<tid>/children`. It retires if
+registration, restricted initializer launch or descendant cleanup fails. The subreaper
+adopts orphaned descendants even if they call `setsid` or change process groups. It waits for all
 child types across threads until `waitpid(-1, WNOHANG | __WALL)` returns
 `ECHILD`. With one invocation at a time, that kernel result establishes that no
 descendant of this adapter remains. The adapter requires `ECHILD` on both sides
@@ -169,33 +175,20 @@ the installed host, `r0vm`, artifact tool, or Bash running the installed
 entrypoint or initializer retires the environment before scratch reuse. The scan
 uses `/proc/<pid>/exe` and, for scripts or a hidden executable, the leading
 NUL-delimited launch arguments. It never signals a PID found by the scan. An
-inaccessible or already exited PID gives no identity. A hidden survivor or one
-whose executable and arguments no longer identify the prover could escape this
-check if the platform restarted the adapter in place. AWS describes unhealthy
-Managed Instances containers as terminated and replaced.
+inaccessible or already exited PID gives no identity. Retirement assumes Lambda
+fails the in-flight invocation and replaces the environment, discarding its
+processes and private scratch. If Lambda restarts the adapter in place, a hidden
+survivor or one whose executable and arguments no longer identify the prover
+can escape the scan and retain access to scratch.
 [AWS execution environment lifecycle](https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances-execution-environment.html)
-
-A probe on a `g4dn.xlarge` function on November 26, 2026 measured the platform
-behavior that this design relies on:
-
-- The environment showed two processes: `init` as PID 1, owned by root with an
-  unreadable `exe`, and the runtime as its child under uid 993. The kernel was
-  6.1.190.
-- `PR_SET_CHILD_SUBREAPER` succeeded, an orphaned grandchild was adopted by the
-  runtime, `/proc/self/task/<tid>/children` listed the runtime's child, and
-  `setpriv --no-new-privs` ran.
-- When the runtime exited with status 1 during an invocation, the caller
-  received the function error `Runtime.ExitError`. Lambda terminated the
-  execution environment within 0.4 seconds and created a new one on the same
-  instance 6.2 seconds after the exit. The new environment had an empty `/tmp`,
-  and a detached process that the old runtime had left behind was gone.
 
 ## Checks
 
-The Linux tests exercise interruption after input fetch, a shell that exits
-ahead of an independently grouped host and prover, two warm invocations, stale
-files at entry, digest rejection, unrelated visible processes and surviving prover identities. The shell harness exercises bundle, signal,
-admission and marker semantics with stubbed AWS calls.
+The Linux tests copy a local fixture and run Bash and `sleep` as host and prover
+stand-ins in a separate session. They check cleanup after interruption or early
+shell exit, warm reuse, stale files, digest rejection and surviving prover identities
+among unrelated processes. The shell harness checks bundle, signal, admission and
+marker semantics with stubbed AWS calls.
 
 ```sh
 cargo test --locked --manifest-path zkvm/Cargo.toml -p prover-runtime
@@ -203,16 +196,17 @@ pnpm test:entrypoint-bundle
 scripts/tests/prover-container-smoke.sh <built-image>
 ```
 
-The network-isolated Docker smoke inspects the actual image entrypoint and
-architecture, requires init failure on missing configuration, and runs the invocation shell with stub hosts under the measured
-identity and filesystem posture. Managed T4 acceptance covers cold and warm
-largest-input proofs and receipt verification, quiesced publication, access to
-the real secret and injected driver, and deadline interruption with this
-adapter. Confirm execution-role credential
-refresh across a long-lived warm environment. The credentials were observed in
-the three environment variables above. Refresh across hours has not been
-measured. Idle environments scaled to zero about 16 minutes after their last
-invocation.
+The network-isolated Docker smoke checks the image entrypoint, architecture and
+init failure on missing configuration. It runs stub hosts through the invocation
+shell as a non-root user with a read-only root filesystem.
+Normal develop Smoke runs one S0 proof, verifies the receipt and rejects a modified seal.
+Cold and warm starting conditions and managed deadline interruption require separate evidence.
+Quiesced develop Smoke checks closed session admission, paused queue consumers, zero minimum and maximum scaling, and a drained fleet.
+With a minimum of zero, an idle fleet can scale to zero.
+
+Warm reuse assumes valid execution-role credentials at each child launch. If
+expired values persist, the next shell's AWS calls fail. Confirm refresh across
+credential expiry in the same warm environment.
 
 ## Published image identity
 

@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "sourceSha": "5def93130298f4379d09b3b8e208691e95e6c034",
-  "generatedAt": "2026-11-29T07:47:05.053Z",
-  "copiedFileCount": 1249,
+  "sourceSha": "c9428b6d837779e4ef92e3fb7a3c013aaef7149f",
+  "generatedAt": "2026-12-02T12:09:01.133Z",
+  "copiedFileCount": 1254,
   "generatedFiles": [
     ".github/workflows/public-cli-tests.yml",
     ".github/workflows/public-core-checks.yml",

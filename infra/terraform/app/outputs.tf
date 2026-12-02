@@ -73,10 +73,6 @@ output "dynamodb_table_inventory" {
       sse_kms_key_arn                 = aws_kms_key.app_data.arn
       deletion_protection             = var.enable_dynamodb_deletion_protection
       owner_role_arns                 = { for key in ["public_api", "finalization_writer", "proof_dispatcher", "verification_worker"] : key => aws_iam_role.target_lambda[key].arn }
-      read_throttle_alarm_name        = aws_cloudwatch_metric_alarm.dynamodb_read_throttle_events["sessions"].alarm_name
-      read_throttle_alarm_arn         = aws_cloudwatch_metric_alarm.dynamodb_read_throttle_events["sessions"].arn
-      write_throttle_alarm_name       = aws_cloudwatch_metric_alarm.dynamodb_write_throttle_events["sessions"].alarm_name
-      write_throttle_alarm_arn        = aws_cloudwatch_metric_alarm.dynamodb_write_throttle_events["sessions"].arn
       least_privilege_access_decision = "Base session-table access is limited by UseSessionTable for the public API, finalization writer, proof dispatcher, and verification worker; transactional condition checks and deletes are limited by role-specific UseSessionConditionChecks and UseSessionDeletes statements; KMS use is constrained by UseAppDataKey to this table name."
     }
     votes = {
@@ -90,10 +86,6 @@ output "dynamodb_table_inventory" {
       sse_kms_key_arn                 = aws_kms_key.app_data.arn
       deletion_protection             = var.enable_dynamodb_deletion_protection
       owner_role_arns                 = { for key in ["public_api", "finalization_writer", "proof_dispatcher", "verification_worker"] : key => aws_iam_role.target_lambda[key].arn }
-      read_throttle_alarm_name        = aws_cloudwatch_metric_alarm.dynamodb_read_throttle_events["votes"].alarm_name
-      read_throttle_alarm_arn         = aws_cloudwatch_metric_alarm.dynamodb_read_throttle_events["votes"].arn
-      write_throttle_alarm_name       = aws_cloudwatch_metric_alarm.dynamodb_write_throttle_events["votes"].alarm_name
-      write_throttle_alarm_arn        = aws_cloudwatch_metric_alarm.dynamodb_write_throttle_events["votes"].arn
       least_privilege_access_decision = "Base vote-table access is limited by UseVoteTable for the public API, finalization writer, proof dispatcher, and verification worker; transactional TTL updates are limited by UseVoteTtlUpdates to the public API and finalization writer; no voteId-index ARN is granted for target acceptance, and KMS use is constrained by UseAppDataKey to this table name."
     }
     rate_limit_events = {
@@ -106,10 +98,6 @@ output "dynamodb_table_inventory" {
       sse_kms_key_arn                 = aws_kms_key.app_data.arn
       deletion_protection             = var.enable_dynamodb_deletion_protection
       owner_role_arn                  = aws_iam_role.target_lambda["public_api"].arn
-      read_throttle_alarm_name        = aws_cloudwatch_metric_alarm.dynamodb_read_throttle_events["rate_limit_events"].alarm_name
-      read_throttle_alarm_arn         = aws_cloudwatch_metric_alarm.dynamodb_read_throttle_events["rate_limit_events"].arn
-      write_throttle_alarm_name       = aws_cloudwatch_metric_alarm.dynamodb_write_throttle_events["rate_limit_events"].alarm_name
-      write_throttle_alarm_arn        = aws_cloudwatch_metric_alarm.dynamodb_write_throttle_events["rate_limit_events"].arn
       least_privilege_access_decision = "Rate-limit event access is limited by aws_iam_policy_document.target_lambda_store_runtime statement UseRateLimitEventsTable for the Hono API role; KMS use is constrained by UseAppDataKey to this table name."
     }
     rate_limit_counters = {
@@ -122,10 +110,6 @@ output "dynamodb_table_inventory" {
       sse_kms_key_arn                 = aws_kms_key.app_data.arn
       deletion_protection             = var.enable_dynamodb_deletion_protection
       owner_role_arn                  = aws_iam_role.target_lambda["public_api"].arn
-      read_throttle_alarm_name        = aws_cloudwatch_metric_alarm.dynamodb_read_throttle_events["rate_limit_counters"].alarm_name
-      read_throttle_alarm_arn         = aws_cloudwatch_metric_alarm.dynamodb_read_throttle_events["rate_limit_counters"].arn
-      write_throttle_alarm_name       = aws_cloudwatch_metric_alarm.dynamodb_write_throttle_events["rate_limit_counters"].alarm_name
-      write_throttle_alarm_arn        = aws_cloudwatch_metric_alarm.dynamodb_write_throttle_events["rate_limit_counters"].arn
       least_privilege_access_decision = "Rate-limit counter access is limited by aws_iam_policy_document.target_lambda_store_runtime statement UseRateLimitCountersTable for the Hono API role; KMS use is constrained by UseAppDataKey to this table name."
     }
 
@@ -141,7 +125,7 @@ output "runtime_non_secret_parameter_names" {
 }
 
 output "observability_detection_inventory" {
-  description = "Safe-name inventory for passive detectors, measurement-only views, and isolated invariant/actionable notification surfaces."
+  description = "Names for metrics, measurement views, alarms, and notification routes."
   value = {
     metric_namespace                   = local.observability_metric_namespace
     dashboard_name                     = aws_cloudwatch_dashboard.observability.dashboard_name
@@ -163,16 +147,9 @@ output "observability_detection_inventory" {
       verification_failure_categories = aws_cloudwatch_log_metric_filter.verification_failure_categories.name
       invariant_contradiction         = aws_cloudwatch_log_metric_filter.verification_invariant_contradiction.name
     }
-    passive_alarm_names = {
-      additional_lambda_errors = sort(values(aws_cloudwatch_metric_alarm.target_lambda_errors_additional)[*].alarm_name)
-      lambda_throttles         = sort(values(aws_cloudwatch_metric_alarm.target_lambda_throttles)[*].alarm_name)
-      api_gateway_5xx          = aws_cloudwatch_metric_alarm.target_api_gateway_5xx.alarm_name
-      work_queue_age           = sort(values(aws_cloudwatch_metric_alarm.work_queue_oldest_message_age)[*].alarm_name)
-    }
     actionable_alarm_names = {
-      dlq_depth       = sort(values(aws_cloudwatch_metric_alarm.actionable_dlq_depth)[*].alarm_name)
-      work_queue_age  = sort(values(aws_cloudwatch_metric_alarm.actionable_work_queue_age)[*].alarm_name)
-      api_gateway_5xx = aws_cloudwatch_metric_alarm.actionable_api_5xx.alarm_name
+      dlq_depth      = sort(values(aws_cloudwatch_metric_alarm.actionable_dlq_depth)[*].alarm_name)
+      work_queue_age = sort(values(aws_cloudwatch_metric_alarm.actionable_work_queue_age)[*].alarm_name)
     }
     actionable_event_rule_names = merge(
       {
@@ -223,44 +200,29 @@ output "target_runtime" {
       lambda_package = var.lambda_artifacts["finalization_writer"]
     }
     async = {
-      prover_function_arn                        = local.prover_published_arn
-      prover_capacity_provider_arn               = aws_lambda_capacity_provider.prover.arn
-      prover_work_queue_arn                      = aws_sqs_queue.prover_work.arn
-      prover_work_queue_url                      = aws_sqs_queue.prover_work.url
-      prover_work_event_source_mapping_uuid      = aws_lambda_event_source_mapping.prover_work.uuid
-      prover_work_event_source_mapping_enabled   = !local.application_quiesced
-      dispatch_lambda_arn                        = aws_lambda_function.target["proof_dispatcher"].arn
-      dispatch_role_arn                          = aws_iam_role.target_lambda["proof_dispatcher"].arn
-      image_signature_lambda_arn                 = aws_lambda_function.image_signature_verifier.arn
-      image_signature_role_arn                   = aws_iam_role.image_signature_verifier.arn
-      image_signature_verifier_package           = local.image_signature_verifier_deployment_authority.package
-      image_signature_version                    = local.image_signature_verifier_deployment_authority.function_version
-      image_signature_qualified_arn              = aws_lambda_function.image_signature_verifier.qualified_arn
-      semaphore_janitor_arn                      = aws_lambda_function.target["ops_ledger_writer"].arn
-      semaphore_janitor_role_arn                 = aws_iam_role.target_lambda["ops_ledger_writer"].arn
-      semaphore_janitor_package                  = var.lambda_artifacts["ops_ledger_writer"]
-      state_machine_arn                          = aws_sfn_state_machine.target_finalization.arn
-      state_machine_log_group                    = aws_cloudwatch_log_group.target_sfn.arn
-      target_sfn_executions_failed_alarm_name    = aws_cloudwatch_metric_alarm.target_sfn_executions_failed.alarm_name
-      target_sfn_executions_failed_alarm_arn     = aws_cloudwatch_metric_alarm.target_sfn_executions_failed.arn
-      target_sfn_executions_timed_out_alarm_name = aws_cloudwatch_metric_alarm.target_sfn_executions_timed_out.alarm_name
-      target_sfn_executions_timed_out_alarm_arn  = aws_cloudwatch_metric_alarm.target_sfn_executions_timed_out.arn
-      prover_image_uri                           = var.prover_image_uri
-      expected_image_id                          = local.prover_expected_image_id
-      dispatch_package                           = var.lambda_artifacts["proof_dispatcher"]
-      prover_work_dlq_arn                        = aws_sqs_queue.prover_work_dlq.arn
-      prover_work_dlq_url                        = aws_sqs_queue.prover_work_dlq.url
-      prover_work_dlq_depth_alarm_name           = aws_cloudwatch_metric_alarm.prover_work_dlq_depth.alarm_name
-      prover_work_dlq_depth_alarm_arn            = aws_cloudwatch_metric_alarm.prover_work_dlq_depth.arn
-      proof_dispatcher_errors_alarm_name         = aws_cloudwatch_metric_alarm.target_lambda_errors_proof_dispatcher.alarm_name
-      proof_dispatcher_errors_alarm_arn          = aws_cloudwatch_metric_alarm.target_lambda_errors_proof_dispatcher.arn
-      finalization_writer_errors_alarm_name      = aws_cloudwatch_metric_alarm.target_lambda_errors_finalization_writer.alarm_name
-      finalization_writer_errors_alarm_arn       = aws_cloudwatch_metric_alarm.target_lambda_errors_finalization_writer.arn
-      semaphore_janitor_errors_alarm_name        = aws_cloudwatch_metric_alarm.target_lambda_errors_ops_ledger_writer.alarm_name
-      semaphore_janitor_errors_alarm_arn         = aws_cloudwatch_metric_alarm.target_lambda_errors_ops_ledger_writer.arn
-      prover_gpu_vcpu_alarm_arn                  = aws_cloudwatch_metric_alarm.gpu_vcpu_usage.arn
-      prover_resident_capacity_alarm_arn         = aws_cloudwatch_metric_alarm.prover_resident_capacity.arn
-      prover_function_alarm_arns                 = { for key, alarm in aws_cloudwatch_metric_alarm.prover_function : key => alarm.arn }
+      prover_function_arn                      = local.prover_published_arn
+      prover_capacity_provider_arn             = aws_lambda_capacity_provider.prover.arn
+      prover_work_queue_arn                    = aws_sqs_queue.prover_work.arn
+      prover_work_queue_url                    = aws_sqs_queue.prover_work.url
+      prover_work_event_source_mapping_uuid    = aws_lambda_event_source_mapping.prover_work.uuid
+      prover_work_event_source_mapping_enabled = !local.application_quiesced
+      dispatch_lambda_arn                      = aws_lambda_function.target["proof_dispatcher"].arn
+      dispatch_role_arn                        = aws_iam_role.target_lambda["proof_dispatcher"].arn
+      image_signature_lambda_arn               = aws_lambda_function.image_signature_verifier.arn
+      image_signature_role_arn                 = aws_iam_role.image_signature_verifier.arn
+      image_signature_verifier_package         = local.image_signature_verifier_deployment_authority.package
+      image_signature_version                  = local.image_signature_verifier_deployment_authority.function_version
+      image_signature_qualified_arn            = aws_lambda_function.image_signature_verifier.qualified_arn
+      semaphore_janitor_arn                    = aws_lambda_function.target["ops_ledger_writer"].arn
+      semaphore_janitor_role_arn               = aws_iam_role.target_lambda["ops_ledger_writer"].arn
+      semaphore_janitor_package                = var.lambda_artifacts["ops_ledger_writer"]
+      state_machine_arn                        = aws_sfn_state_machine.target_finalization.arn
+      state_machine_log_group                  = aws_cloudwatch_log_group.target_sfn.arn
+      prover_image_uri                         = var.prover_image_uri
+      expected_image_id                        = local.prover_expected_image_id
+      dispatch_package                         = var.lambda_artifacts["proof_dispatcher"]
+      prover_work_dlq_arn                      = aws_sqs_queue.prover_work_dlq.arn
+      prover_work_dlq_url                      = aws_sqs_queue.prover_work_dlq.url
     }
     verifier = {
       lambda_arn                                     = aws_lambda_function.target["verification_worker"].arn
@@ -272,8 +234,6 @@ output "target_runtime" {
       verification_work_event_source_mapping_enabled = !local.application_quiesced
       verification_work_dlq_arn                      = aws_sqs_queue.verification_work_dlq.arn
       verification_work_dlq_url                      = aws_sqs_queue.verification_work_dlq.url
-      verification_work_dlq_depth_alarm_name         = aws_cloudwatch_metric_alarm.verification_work_dlq_depth.alarm_name
-      verification_work_dlq_depth_alarm_arn          = aws_cloudwatch_metric_alarm.verification_work_dlq_depth.arn
     }
     artifacts = {
       proof_bucket_name    = aws_s3_bucket.proof_artifacts.bucket

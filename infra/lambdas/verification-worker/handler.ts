@@ -9,7 +9,7 @@ import { getGlobalStore } from '@stark-ballot/aws-adapters/store/storeInstance';
 import { parseVerificationWorkMessage } from '@stark-ballot/aws-adapters/sqs/verificationWorkMessage';
 import { extractZipFromBuffer } from '@stark-ballot/node-adapters/zip';
 import { inspectVerificationBundleArchiveBuffer } from '@stark-ballot/node-adapters/verification-bundle';
-import { invokeVerifierService } from '@stark-ballot/node-adapters/verifier-service-client';
+import { verifyBundleJournal } from '@stark-ballot/node-adapters/verifier-service-client';
 import type { VerificationWorkerResponse } from '@stark-ballot/aws-adapters/lambda/verification-worker-contract';
 import { ensureAwsRuntimeConfigReferencesLoaded } from '@stark-ballot/aws-adapters/config/awsRuntimeConfigReferenceResolver';
 import { validateEnv } from '@stark-ballot/runtime-config/env/validate';
@@ -30,7 +30,8 @@ import type {
 } from '@stark-ballot/verification/shared/types';
 import { addHexPrefix, isValidHexString, normalizeHexString } from '@stark-ballot/crypto-primitives';
 import { omitUndefinedProperties } from '@stark-ballot/validation/definedProperties';
-import type { SessionId } from '@stark-ballot/domain/types/identifiers';
+import { asSessionId, type SessionId } from '@stark-ballot/domain/types/identifiers';
+import type { ZkVMJournal } from '@stark-ballot/zkvm-contract/zkvm/types';
 import type { FinalizationId } from '@stark-ballot/application/finalize/finalization-types';
 import { publishVerificationBundleArtifacts } from '@stark-ballot/aws-adapters/finalize/publish-verification-artifacts';
 import { RuntimeConfigValidationError, bootstrapLambdaRuntime } from '../runtimeBootstrap.js';
@@ -166,8 +167,6 @@ interface RunVerificationPayloadOptions {
   retryInfrastructureErrors?: boolean;
 }
 
-type VerificationWorkDisposition = 'process' | 'duplicate_terminal' | 'stale_finalization';
-
 const VERIFICATION_WORK_MAX_RECEIVE_COUNT = 3;
 
 function hexStringSchema(bytes: number, label: string): Schema<string> {
@@ -271,13 +270,15 @@ async function invokeBundleVerifier(
   input: HandlerEvent,
   bundlePath: string,
   expectedImageId: string,
-): Promise<Awaited<ReturnType<typeof invokeVerifierService>>> {
+  expectedJournal: ZkVMJournal,
+): Promise<Awaited<ReturnType<typeof verifyBundleJournal>>> {
   const reportPath = path.join(bundlePath, 'verification.json');
-  let invocation: Awaited<ReturnType<typeof invokeVerifierService>>;
+  let invocation: Awaited<ReturnType<typeof verifyBundleJournal>>;
   try {
-    invocation = await invokeVerifierService({
+    invocation = await verifyBundleJournal({
       bundlePath,
       expectedImageId,
+      expectedJournal,
       reportPath,
     });
   } catch (error) {
@@ -315,7 +316,7 @@ async function publishVerificationArtifacts(
 
 function verificationInvocationResponse(
   input: HandlerEvent,
-  invocation: Awaited<ReturnType<typeof invokeVerifierService>>,
+  invocation: Awaited<ReturnType<typeof verifyBundleJournal>>,
   s3Result: Awaited<ReturnType<typeof publishVerificationBundleArtifacts>> | undefined,
 ): VerificationWorkerResponse {
   const commonResponse = {
@@ -347,6 +348,7 @@ function verificationInvocationResponse(
 async function runVerificationPayload(
   profile: ResolvedRuntimeProfile,
   input: HandlerEvent,
+  expectedJournal?: ZkVMJournal,
   options: RunVerificationPayloadOptions = {},
 ): Promise<VerificationWorkerResponse> {
   const unsafeOptions = rejectUnsafeTargetOptions(profile, input);
@@ -366,8 +368,12 @@ async function runVerificationPayload(
         details: 'Expected ImageID differs from the deployed mapping',
       };
     }
+    const journal =
+      expectedJournal ??
+      (await readFinalizationJournal(getGlobalStore(profile), asSessionId(input.sessionId), input.finalizationId));
+    if (!journal) return { status: 'error', message: 'Verification work is stale', details: 'stale_finalization' };
     const bundlePath = await restoreVerificationWorkDirectory(profile, input, workDir);
-    const invocation = await invokeBundleVerifier(input, bundlePath, expectedImageId);
+    const invocation = await invokeBundleVerifier(input, bundlePath, expectedImageId, journal);
     const s3Result = await publishVerificationArtifacts(profile, input, bundlePath);
     return verificationInvocationResponse(input, invocation, s3Result);
   } catch (error) {
@@ -455,23 +461,22 @@ async function persistTerminalFailureAfterRetryExhaustion(
   });
 }
 
-async function resolveVerificationWorkDisposition(
+async function readFinalizationJournal(
   store: ReturnType<typeof getGlobalStore>,
   sessionId: SessionId,
-  finalizationId: FinalizationId,
-): Promise<VerificationWorkDisposition> {
-  const currentFinalization = await store.getCurrentFinalizationRecord(sessionId);
-  if (!currentFinalization) {
-    return 'process';
+  finalizationId: string,
+): Promise<ZkVMJournal | undefined> {
+  const record = await store.getCurrentFinalizationRecord(sessionId);
+  if (
+    record?.sessionId !== sessionId ||
+    record.finalizationId !== finalizationId ||
+    record.state.status !== 'succeeded' ||
+    record.state.finalizationId !== finalizationId ||
+    record.finalizationResult?.finalizationId !== finalizationId
+  ) {
+    return undefined;
   }
-  if (currentFinalization.finalizationId !== finalizationId) {
-    return 'stale_finalization';
-  }
-  const verificationRecord = await store.getVerificationResultRecord(sessionId, finalizationId);
-  if (isTerminalVerificationStatus(verificationRecord?.verificationResult.status)) {
-    return 'duplicate_terminal';
-  }
-  return 'process';
+  return record.finalizationResult.journal;
 }
 
 function completedVerificationResultFromResponse(
@@ -533,12 +538,17 @@ async function processVerificationMessage(
     return;
   }
   processedWorkKeys.add(workKey);
-  const disposition = await resolveVerificationWorkDisposition(store, message.sessionId, message.finalizationId);
-  if (disposition !== 'process') {
+  const journal = await readFinalizationJournal(store, message.sessionId, message.finalizationId);
+  if (
+    !journal ||
+    isTerminalVerificationStatus(
+      (await store.getVerificationResultRecord(message.sessionId, message.finalizationId))?.verificationResult.status,
+    )
+  ) {
     logger.info('[VerificationWorker] Skipping idempotent SQS verification work', {
       session_id_hash: hashSessionIdForLogging(message.sessionId),
       finalizationId: message.finalizationId,
-      disposition,
+      disposition: journal ? 'duplicate_terminal' : 'stale_finalization',
     });
     return;
   }
@@ -551,6 +561,7 @@ async function processVerificationMessage(
       bundleKey: message.bundleKey,
       expectedImageId: message.expectedImageId,
     },
+    journal,
     {
       retryInfrastructureErrors: true,
     },

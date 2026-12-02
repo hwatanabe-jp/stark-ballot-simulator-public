@@ -95,14 +95,21 @@ export const en = {
           generic: 'An error occurred during verification. Please try again later.',
         },
         notes: {
+          castRecordMismatch:
+            'The cast record saved in this browser (voteId, bulletinIndex, bulletinRootAtCast) differs from the record the server used for its checks.',
+          castRecordMissing:
+            "This browser has no saved cast record, so the server's record cannot be compared with it.",
+          sessionTreeHead: 'The configured source is the tree head published by this server.',
           myVoteIncluded: {
-            excluded: 'The tally reports excluded records, so individual inclusion proof is unavailable.',
+            excluded: 'The tally reports excluded records. Whether your index is among them could not be checked.',
+            excludedCauseUnknown:
+              'Your index is not in the counted set. The evidence does not show whether it was withheld from the prover or presented and rejected.',
             notPresented: 'Your index was not presented to the prover in the final tally input.',
             presentedButInvalid: 'Your index was presented to the prover, but it failed validation and was excluded.',
             proofUnavailable: 'Bitmap proof materials are unavailable in this deployment.',
             missingReceipt: 'Vote receipt data is missing; bitmap proof cannot run.',
             leafEvidence:
-              'The proof authenticates one 32-byte bitmap leaf; this UI reads only your selected bit from that leaf.',
+              'The server verifies a Merkle proof for the one bit at your index against the Counted Bitmap Root.',
           },
         },
         categories: {
@@ -131,7 +138,7 @@ export const en = {
               },
               inclusionProof: 'Inclusion proof verification (CT-style, RFC 6962-based)',
               consistencyProof: 'Consistency proof verification (split-view defense)',
-              sthThirdParty: 'STH verification (third-party match)',
+              sthThirdParty: 'STH verification (match with configured sources)',
             },
           },
           countedAsRecorded: {
@@ -147,7 +154,7 @@ export const en = {
               electionManifestConsistent: 'Election manifest consistency (config hash)',
               closeStatementConsistent: 'Close statement consistency (STH digest)',
               myVoteIncluded: 'Selected vote bit authenticated (bitmap leaf proof)',
-              inputCommitmentMatch: 'Input commitment generation (index order)',
+              inputCommitmentMatch: 'Input commitment recomputation match (public input, index order)',
             },
           },
           starkVerification: {
@@ -172,11 +179,13 @@ export const en = {
         inProgressSub: 'This page will update when it completes.',
         missingEvidenceMain: 'Verification could not be completed because some required data was missing.',
         verifiedWithLimitationsMain:
-          'Verification succeeded with limitations: some optional cross-checks were not available.',
+          'Verification succeeded with limitations: an optional cross-check was not run or did not pass.',
         userVoteExcludedMain: 'Not verified.',
         userVoteExcludedSub: 'Your vote was not included in the final tally.',
         userVoteMissingSub: 'Your vote appears to be missing from the final tally.',
         userVoteInvalidSub: 'Your vote was invalidated during tallying.',
+        userVoteProofFailedSub:
+          "The proof for your vote's place in the final tally did not verify, so whether your vote was counted is unknown.",
         votesExcludedMain: 'Not verified.',
         votesExcludedSub:
           'Some votes were excluded from the tally. Your vote was counted, but the overall result is not fully verifiable.',
@@ -317,8 +326,8 @@ export const en = {
     s3Description: 'Exclude one bot vote from the tally (simulation).',
     s4: 'Tamper Claimed Tally for a Bot Vote',
     s4Description: "Tamper only the claimed tally for one bot's vote. Individual ballots are not identified.",
-    s5: 'Random Error Injection',
-    s5Description: 'Randomly exclude or recount one vote',
+    s5: 'Exclude One Random Vote',
+    s5Description: 'Exclude one randomly selected vote from the tally.',
   },
   infographic: {
     problemSolution: {

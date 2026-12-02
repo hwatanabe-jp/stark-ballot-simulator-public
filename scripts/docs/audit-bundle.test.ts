@@ -65,11 +65,7 @@ function createArtifacts() {
   return { manifest, close, publicInput, journal };
 }
 
-async function writeArchive(
-  extraMembers: Record<string, unknown> = {},
-  journalOverride: Record<string, unknown> = {},
-  receiptJournalOverride: Record<string, unknown> = {},
-) {
+async function writeArchive(extraMembers: Record<string, unknown> = {}, journalOverride: Record<string, unknown> = {}) {
   const { manifest, close, publicInput, journal } = createArtifacts();
   const archivePath = path.join(fixtureRoot, 'input with spaces.zip');
   const zip = new ZipFile();
@@ -85,10 +81,6 @@ async function writeArchive(
   const saved = pipeline(zip.outputStream, createWriteStream(archivePath));
   zip.end();
   await saved;
-  await writeFile(
-    path.join(fixtureRoot, 'host-journal.json'),
-    JSON.stringify({ ...journal, ...receiptJournalOverride }),
-  );
   return archivePath;
 }
 
@@ -162,6 +154,8 @@ const option = (name) => args[args.indexOf(name) + 1];
 fs.appendFileSync(path.join(process.env.AUDIT_TEST_ROOT, 'verifier-calls.txt'), command + '\\n');
 const expected = option('--image-id');
 if (command === 'verify') {
+  if (option('--expected-journal') !== '-') process.exit(64);
+  fs.writeFileSync(path.join(process.env.AUDIT_TEST_ROOT, 'expected.json'), fs.readFileSync(0));
   const report = {
     status: 'success', verifier_version: 'test-double', verified_at: '2026-09-06T00:00:00Z', duration_ms: 1,
     expected_image_id: expected, receipt_image_id: expected, bundle_path: path.basename(option('--bundle')),
@@ -170,15 +164,6 @@ if (command === 'verify') {
   };
   fs.writeFileSync(option('--output'), JSON.stringify(report));
   process.exit(Number(process.env.AUDIT_TEST_VERIFY_EXIT ?? 0));
-}
-if (command === 'decode-journal') {
-  const journal = JSON.parse(fs.readFileSync(path.join(process.env.AUDIT_TEST_ROOT, 'host-journal.json'), 'utf8'));
-  for (const key of ['electionConfigHash', 'bulletinRoot', 'sthDigest', 'seenBitmapRoot', 'includedBitmapRoot', 'inputCommitment']) {
-    journal[key] = Array.from(Buffer.from(journal[key].slice(2), 'hex'));
-  }
-  journal.electionId = Array.from(Buffer.from(journal.electionId.replaceAll('-', ''), 'hex'));
-  fs.writeFileSync(option('--output'), JSON.stringify({ ...journal, imageId: expected }));
-  process.exit(0);
 }
 process.exit(64);
 `,
@@ -233,13 +218,32 @@ describe('public bundle audit orchestration', () => {
     30_000,
   );
 
+  it('rejects an incoherent journal before the verifier receives it', async () => {
+    const result = runAudit(await writeArchive({}, { verifiedTally: [0, 63, 0, 0, 0] }));
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('receipt journal comparison failed; stop the audit');
+    expect(await verifierCalls()).toEqual([]);
+  });
+
   it('rejects a bundle journal that differs from the authenticated receipt output', async () => {
-    const result = runAudit(await writeArchive({}, { verifiedTally: [1, 63, 0, 0, 0] }));
+    const verifiedTally = [1, 63, 0, 0, 0];
+    const result = runAudit(await writeArchive({}, { verifiedTally }), {
+      AUDIT_TEST_VERIFY_EXIT: '3',
+      AUDIT_TEST_REPORT_OVERRIDE: JSON.stringify({
+        status: 'failed',
+        errors: ['Receipt journal mismatch: verifiedTally'],
+      }),
+    });
+    expect(JSON.parse(await readFile(path.join(fixtureRoot, 'expected.json'), 'utf8'))).toEqual({
+      ...createArtifacts().journal,
+      verifiedTally,
+    });
+    expect(result.stdout).toContain('"verifiedTally"');
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(1);
     expect(result.stdout).toContain('receipt journal comparison failed');
     expect(result.stdout).not.toContain('5/6:');
-    expect(await verifierCalls()).toEqual(['verify', 'decode-journal']);
+    expect(await verifierCalls()).toEqual(['verify']);
   }, 30_000);
 
   it.each(['election-manifest.json', 'close-statement.json'] as const)(
@@ -253,7 +257,7 @@ describe('public bundle audit orchestration', () => {
       expect(result.stdout).toContain('5/6: check public election artifacts');
       expect(result.stdout).toContain('public audit artifact checks failed; stop the audit');
       expect(result.stdout).not.toContain('6/6:');
-      expect(await verifierCalls()).toEqual(['verify', 'decode-journal']);
+      expect(await verifierCalls()).toEqual(['verify']);
     },
     30_000,
   );
@@ -267,11 +271,11 @@ describe('public bundle audit orchestration', () => {
       validVotes: 63,
       verifiedTally: [0, 63, 0, 0, 0],
     };
-    const result = runAudit(await writeArchive({}, journal, journal));
+    const result = runAudit(await writeArchive({}, journal));
     expect(result.status, result.stdout + result.stderr).toBe(1);
     expect(result.stdout).toContain('integrity_counts=ng');
     expect(result.stdout).not.toContain('5/6:');
-    expect(await verifierCalls()).toEqual(['verify', 'decode-journal']);
+    expect(await verifierCalls()).toEqual(['verify']);
   });
 
   it('rejects public-input authority that disagrees with the authenticated journal', async () => {
@@ -284,7 +288,7 @@ describe('public bundle audit orchestration', () => {
 
   it('rejects a commitment mismatch after the preceding public checks succeed', async () => {
     const journal = { inputCommitment: hex(99) };
-    const result = runAudit(await writeArchive({}, journal, journal));
+    const result = runAudit(await writeArchive({}, journal));
     expect(result.status, result.stdout + result.stderr).toBe(1);
     expect(result.stdout).toContain('6/6:');
     expect(result.stdout).toContain('input_commitment=ng');
@@ -299,6 +303,6 @@ describe('public bundle audit orchestration', () => {
     expect(result.stdout).toContain('input_commitment=ok');
     expect(result.stdout).toContain('Bundle audit passed. This is not the browser overall verdict.');
     expect(result.stderr).toContain('Audit files:');
-    expect(await verifierCalls()).toEqual(['verify', 'decode-journal']);
+    expect(await verifierCalls()).toEqual(['verify']);
   }, 30_000);
 });

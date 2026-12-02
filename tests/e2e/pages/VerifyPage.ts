@@ -6,6 +6,8 @@ import { BasePage } from './BasePage';
 export type CheckStatus = 'pending' | 'running' | 'success' | 'failed';
 export type SummaryStatus = 'verified' | 'warning' | 'failed' | 'in_progress' | 'demo_only';
 export type VerificationCheckId =
+  | 'recorded_consistency_proof'
+  | 'recorded_root_at_cast_consistent'
   | 'recorded_sth_third_party'
   | 'counted_input_sanity'
   | 'counted_unique_indices'
@@ -19,7 +21,7 @@ export type VerificationCheckId =
   | 'counted_input_commitment_match'
   | 'stark_image_id_match'
   | 'stark_receipt_verify';
-export type VerificationStepId = 'counted_as_recorded' | 'stark_verification';
+export type VerificationStepId = 'recorded_as_cast' | 'counted_as_recorded' | 'stark_verification';
 
 export interface VerificationResult {
   summaryVisible: boolean;

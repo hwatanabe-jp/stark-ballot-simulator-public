@@ -25,7 +25,7 @@ function extractFetchUrl(input: FetchInput): string {
           })();
 }
 
-describe('CLITestHelpers.submitVote', () => {
+describe('CLITestHelpers.fetchVoteProof', () => {
   const voteId = 'vote-123';
   const sessionId = 'session-abc';
   const electionId = '00000000-0000-4000-8000-000000000000';
@@ -43,19 +43,6 @@ describe('CLITestHelpers.submitVote', () => {
   it('includes the session capability when fetching vote proof', async () => {
     const fetchMock = vi.fn((input: FetchInput, init?: RequestInit) => {
       const url = extractFetchUrl(input);
-
-      if (url === `${baseUrl}/api/sessions/${sessionId}/votes`) {
-        const capabilityHeader = new Headers(init?.headers).get('X-Session-Capability');
-
-        expect(capabilityHeader).toBe('v1.test.session-capability');
-
-        return Promise.resolve(
-          buildJsonResponse({
-            data: { voteId },
-            meta: { requestId: 'request-vote' },
-          }),
-        );
-      }
 
       if (url === `${baseUrl}/api/sessions`) {
         return Promise.resolve(
@@ -94,10 +81,9 @@ describe('CLITestHelpers.submitVote', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const createdSessionId = await helpers.createSession();
-    const result = await helpers.submitVote(createdSessionId, 'A');
+    const result = await helpers.fetchVoteProof(voteId, createdSessionId);
 
     expect(result.leafIndex).toBe(0);
     expect(result.merklePath).toEqual(['0x01']);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

@@ -62,38 +62,38 @@ update:
 
 catalogs:
   aws-sdk:
-    '@aws-sdk/client-dynamodb': 3.1178.0
-    '@aws-sdk/client-s3': 3.1178.0
-    '@aws-sdk/client-secrets-manager': 3.1178.0
-    '@aws-sdk/client-sfn': 3.1178.0
-    '@aws-sdk/client-sqs': 3.1178.0
-    '@aws-sdk/client-ssm': 3.1178.0
-    '@aws-sdk/lib-dynamodb': 3.1178.0
+    '@aws-sdk/client-dynamodb': 3.1182.0
+    '@aws-sdk/client-s3': 3.1182.0
+    '@aws-sdk/client-secrets-manager': 3.1182.0
+    '@aws-sdk/client-sfn': 3.1182.0
+    '@aws-sdk/client-sqs': 3.1182.0
+    '@aws-sdk/client-ssm': 3.1182.0
+    '@aws-sdk/lib-dynamodb': 3.1182.0
   crypto-testing:
     '@noble/hashes': 2.4.0
     fast-check: '4.11.0'
   react:
-    '@marsidev/react-turnstile': 1.6.3
+    '@marsidev/react-turnstile': 1.6.4
     '@testing-library/react': 16.3.3
     '@testing-library/user-event': 14.6.13
-    lucide-react: 1.82.0
+    lucide-react: 1.85.0
     react: '19.3.1'
     react-dom: '19.3.1'
     react-router: 8.5.3
   storybook:
-    '@storybook/react': 10.6.9
-    storybook: 10.6.9
-    '@storybook/react-vite': 10.6.9
+    '@storybook/react': 10.6.10
+    storybook: 10.6.10
+    '@storybook/react-vite': 10.6.10
   testing:
-    oxfmt: 0.80.0
-    oxc-parser: '0.160.0'
+    oxfmt: 0.81.0
+    oxc-parser: 0.161.0
     '@vitest/coverage-v8': '5.1.2'
     typescript: '7.0.2'
     vitest: '5.1.2'
 
 # Storybook restores the line positions of two bundled type-error directives.
 patchedDependencies:
-  '@storybook/react@10.6.9': patches/storybook-react.patch
+  '@storybook/react@10.6.10': patches/storybook-react.patch
 
 overrides:
   '@smithy/types': 4.20.0

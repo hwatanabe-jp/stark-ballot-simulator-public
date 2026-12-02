@@ -31,7 +31,7 @@ function resolveMinMatches(value: number | undefined): number {
 }
 
 /**
- * Evaluate third-party STH consensus from records admitted by a runtime owner.
+ * Check agreement with the journal across configured STH sources, which can include the same server.
  */
 export function verifySthConsensus(
   journal: SthVerificationInput,

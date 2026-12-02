@@ -70,6 +70,17 @@ first_nonempty() {
   return 1
 }
 
+require_matching_aliases() {
+  local reviewed="$1" name
+  shift
+  for name in "$@"; do
+    if [[ -n "${!name:-}" && "${!name}" != "$reviewed" ]]; then
+      echo "$name does not match the reviewed deployment configuration." >&2
+      exit 2
+    fi
+  done
+}
+
 hcl_quote() {
   local value="$1"
   value="${value//\\/\\\\}"
@@ -246,12 +257,10 @@ elif [ "$env_file_explicit" -eq 1 ]; then
   exit 2
 fi
 
-state_bucket="$(first_nonempty TERRAFORM_STATE_BUCKET TERRAFORM_STATE_BUCKET_NAME || true)"
 aws_region="$(first_nonempty TERRAFORM_AWS_REGION AWS_REGION AWS_DEFAULT_REGION || true)"
 account_alias="$(first_nonempty TERRAFORM_ACCOUNT_ALIAS || true)"
 deployment_environment="$(first_nonempty TERRAFORM_DEPLOYMENT_ENVIRONMENT || true)"
 state_scope="$(first_nonempty TERRAFORM_STATE_SCOPE || true)"
-state_kms_key_id="$(first_nonempty TERRAFORM_STATE_KMS_KEY_ID TERRAFORM_STATE_KMS_ALIAS || true)"
 
 target_identity_mode
 reviewed_backend_key=""
@@ -286,24 +295,16 @@ if [ -n "$aws_region" ] && [ "$aws_region" != "$reviewed_region" ]; then
   echo "Reviewed target region: $reviewed_region" >&2
   exit 2
 fi
-if [ -n "$state_bucket" ]; then
-  reject_placeholder "TERRAFORM_STATE_BUCKET" "$state_bucket"
-  validate_bucket_name "$state_bucket"
-  if [ "$state_bucket" != "$reviewed_state_bucket" ]; then
-    echo "Terraform target state bucket does not match the reviewed deployment configuration." >&2
-    exit 2
-  fi
-fi
-if [ -n "$state_kms_key_id" ] && [ "$state_kms_key_id" != "$reviewed_state_kms_alias" ]; then
-  echo "Terraform target state KMS key does not match the reviewed deployment configuration." >&2
-  exit 2
-fi
+require_matching_aliases "$reviewed_state_bucket" TERRAFORM_STATE_BUCKET TERRAFORM_STATE_BUCKET_NAME
+require_matching_aliases "$reviewed_state_kms_alias" TERRAFORM_STATE_KMS_KEY_ID TERRAFORM_STATE_KMS_ALIAS
 aws_region="$reviewed_region"
 backend_key="$reviewed_backend_key"
 state_bucket="$reviewed_state_bucket"
 state_kms_key_id="$reviewed_state_kms_alias"
 reject_placeholder "TERRAFORM_AWS_REGION" "$aws_region"
 validate_region "$aws_region"
+reject_placeholder "TERRAFORM_STATE_BUCKET" "$state_bucket"
+validate_bucket_name "$state_bucket"
 
 if [ -n "$state_kms_key_id" ]; then
   reject_placeholder "TERRAFORM_STATE_KMS_KEY_ID" "$state_kms_key_id"

@@ -70,6 +70,7 @@ export interface UnifiedVerificationCardProps {
   knowledgeItems?: readonly KnowledgeItem[];
   knowledgeFilterKeys?: readonly (keyof KnowledgeData)[];
   verificationChecks?: VerificationCheck[];
+  localNotes?: Partial<Record<VerificationCheckId, TranslationKey>>;
   /** Override for STARK-dependent gating when STARK is already resolved before display. */
   starkGateStatus?: CheckStatus;
   visibleStepCount: number;
@@ -388,7 +389,10 @@ function prepareDetailItem(
   const status = applyStarkGate(normalizedStatus, gateStatus, item.dependsOnStark);
   const { evidence, rawInputs } = resolveDetailEvidence(check, definition);
   const knowledgeKeys = rawInputs?.filter(isKnowledgeKey) ?? [];
-  const noteKey = check?.noteKey ?? item.noteKey;
+  const noteKey =
+    check?.status === 'failed' && check.noteKey === 'pages.verify.stepsCard.notes.myVoteIncluded.excluded'
+      ? 'pages.verify.stepsCard.notes.myVoteIncluded.excludedCauseUnknown'
+      : (check?.noteKey ?? item.noteKey);
   return {
     ...item,
     evidence,
@@ -482,6 +486,7 @@ export function UnifiedVerificationCard({
   knowledgeItems: suppliedItems,
   knowledgeFilterKeys = [],
   verificationChecks,
+  localNotes,
   starkGateStatus,
   visibleStepCount,
   sequenceComplete,
@@ -594,11 +599,12 @@ export function UnifiedVerificationCard({
                     data-status={category.status}
                     data-visual-status={category.visualStatus}
                   >
-                    <span>{t(category.titleKey)}</span>
+                    <span>{t(category.titleKey)}</span>{' '}
                     <span className="verification-category__meta">
                       <span>
                         {category.successCount}/{category.totalCount}
-                      </span>
+                      </span>{' '}
+                      <span className="sr-only">{t(VISUAL_STATUS_LABEL_KEYS[category.visualStatus])}</span>
                       <span className={STATUS_ICON_COLOR[category.visualStatus]} aria-hidden="true">
                         <StatusIcon status={category.visualStatus} size={18} />
                       </span>
@@ -613,7 +619,8 @@ export function UnifiedVerificationCard({
                   <div id={`category-${category.id}-content`}>
                     {category.items.map((item) => {
                       const label = t(item.labelKey);
-                      const note = item.noteKey ? t(item.noteKey) : null;
+                      const noteKey = localNotes?.[item.checkId] ?? item.noteKey;
+                      const note = noteKey ? t(noteKey) : null;
                       const isInteractive = sequenceComplete && item.knowledgeItems.length > 0;
                       const isSelected = isInteractive && selectedCheck === item.checkId;
                       const evidenceId = `evidence-${item.checkId}`;

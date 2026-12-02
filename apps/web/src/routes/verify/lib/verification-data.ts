@@ -1,7 +1,7 @@
+import type { VerificationReadResult } from '@stark-ballot/web/api/verification-read';
 import type {
   AvailableVerificationResource,
   CurrentZkVMJournal,
-  VerificationResource,
 } from '@stark-ballot/api-contract/schemas/verification';
 import type { DownloadCandidate, ReportCandidate } from '@stark-ballot/web/api/artifacts';
 import {
@@ -23,8 +23,10 @@ import type { VoteChoice } from '@stark-ballot/verification/shared/constants';
 import { isSafeVerifierSegment } from '@stark-ballot/validation/safe-verifier-segment';
 import { omitUndefinedProperties } from '@stark-ballot/validation/definedProperties';
 import { evaluateBrowserLocalCastEvidence } from './local-cast-evidence';
+import type { CastRecordComparison } from '@stark-ballot/verification/recorded-cast-checks';
 
 export interface VerificationPayload {
+  castRecordComparison?: CastRecordComparison;
   electionId?: string;
   electionConfigHash?: string;
   tally?: {
@@ -90,6 +92,7 @@ type VerificationResourceProjection =
       availability: 'unavailable' | 'corrupt';
       data: null;
       message: string;
+      responseStatus: number;
     };
 
 interface VerificationProjectionOptions {
@@ -153,7 +156,7 @@ function projectUserVote(resource: AvailableVerificationResource): NonNullable<V
 }
 
 export function projectVerificationResource(
-  resource: VerificationResource,
+  resource: VerificationReadResult,
   session: SessionData | null,
   options: VerificationProjectionOptions = {},
 ): VerificationResourceProjection {
@@ -162,6 +165,7 @@ export function projectVerificationResource(
       availability: resource.availability,
       data: null,
       message: resource.message,
+      responseStatus: resource.responseStatus,
     };
   }
 
@@ -171,6 +175,7 @@ export function projectVerificationResource(
       availability: 'corrupt',
       data: null,
       message: 'Verification checks are incomplete or duplicated',
+      responseStatus: 200,
     };
   }
 
@@ -202,6 +207,7 @@ export function projectVerificationResource(
         : {}),
       verificationSteps: projectVerificationPresentationSteps(resource.verification.steps, policy),
       verificationChecks: localEvidence.checks,
+      castRecordComparison: localEvidence.comparison,
       presentationPolicy: policy,
       imageId: proof.imageId,
       ...omitUndefinedProperties({ tamperDetected: resource.presentation.tamperDetected }),

@@ -13,7 +13,7 @@
     "@aws-sdk/client-dynamodb": "catalog:aws-sdk",
     "@aws-sdk/client-s3": "catalog:aws-sdk",
     "@aws-sdk/client-sfn": "catalog:aws-sdk",
-    "@aws-sdk/credential-providers": "3.1178.0",
+    "@aws-sdk/credential-providers": "3.1182.0",
     "@backstage/catalog-model": "1.10.3",
     "@stark-ballot/api": "workspace:*",
     "@stark-ballot/api-contract": "workspace:*",

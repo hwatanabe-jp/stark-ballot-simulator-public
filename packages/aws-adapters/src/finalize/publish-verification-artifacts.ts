@@ -54,7 +54,7 @@ export async function publishVerificationBundleArtifacts(input: {
     if (!uploadResult.success) {
       logger.warn(`[Bundle] S3 upload failed: ${uploadResult.error}`);
       if (targetAwsRuntime) {
-        throw new Error(`Target AWS runtime bundle upload failed: ${uploadResult.error ?? 'unknown error'}`);
+        throw new Error(`Target AWS runtime bundle upload failed: ${uploadResult.error}`);
       }
       return { bundleArchivePath };
     }
@@ -115,9 +115,7 @@ async function uploadOptionalReport(
     }
     logger.warn(`[Bundle] Verification report upload failed: ${reportUploadResult.error}`);
     if (targetAwsRuntime) {
-      throw new Error(
-        `Target AWS runtime verification report upload failed: ${reportUploadResult.error ?? 'unknown error'}`,
-      );
+      throw new Error(`Target AWS runtime verification report upload failed: ${reportUploadResult.error}`);
     }
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
@@ -171,9 +169,7 @@ async function uploadPrivateSidecar(
     if (!sidecarUploadResult.success) {
       logger.warn(`[Bundle] ${label} upload failed: ${sidecarUploadResult.error}`);
       if (targetAwsRuntime) {
-        throw new Error(
-          `Target AWS runtime ${label.toLowerCase()} upload failed: ${sidecarUploadResult.error ?? 'unknown error'}`,
-        );
+        throw new Error(`Target AWS runtime ${label.toLowerCase()} upload failed: ${sidecarUploadResult.error}`);
       }
     }
   } catch (error) {

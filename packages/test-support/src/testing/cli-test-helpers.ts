@@ -19,7 +19,10 @@ import { BOT_COUNT } from '@stark-ballot/domain/shared/constants';
 import { Agent, setGlobalDispatcher } from 'undici';
 import type { TestFinalizationState } from '@stark-ballot/test-support/testing/finalization-state';
 import type { VerificationStatus } from '@stark-ballot/verification/shared/types';
-import { invokeVerifierService } from '@stark-ballot/node-adapters/verifier-service-client';
+import type { CastRecord } from '@stark-ballot/verification/recorded-cast-checks';
+import { readZipEntriesFromBuffer } from '@stark-ballot/node-adapters/zip';
+import { isSupportedZkVMJournal } from '@stark-ballot/zkvm-contract/zkvm/journal-guards';
+import { verifyBundleJournal } from '@stark-ballot/node-adapters/verifier-service-client';
 import { loadPublicImageIdMapping } from '@stark-ballot/node-adapters/image-id-mapping';
 import { resolveExpectedImageId } from '@stark-ballot/verification/image-id';
 import {
@@ -53,6 +56,7 @@ import type {
   CurrentZkVMJournal as ContractCurrentZkVMJournal,
 } from '@stark-ballot/api-contract/schemas/verification';
 import { VerificationResourceResponseSchema } from '@stark-ballot/api-contract/schemas/verification';
+import { VoteResponseSchema } from '@stark-ballot/api-contract/schemas/votes';
 import type { PublicVerificationReport } from '@stark-ballot/verification/public-result';
 import { fetchCurrentFinalization, CurrentFinalizationError } from './finalization-status-client';
 import { SESSION_CAPABILITY_HEADER } from '@stark-ballot/domain/session/capability';
@@ -149,10 +153,7 @@ function readOptionalTurnstileToken(
   return shared && shared.length > 0 ? shared : undefined;
 }
 
-export interface VoteResult {
-  voteId?: string;
-  leafIndex: number;
-  merklePath: string[];
+export interface VoteResult extends CastRecord {
   commitment: string;
   choice: VoteChoice;
   random: string;
@@ -211,6 +212,7 @@ export interface FinalizeScenarioData {
   totalExpected?: number;
   treeSize?: number;
   userMerklePath?: string[];
+  voteReceipt?: Extract<AvailableVerificationResource['voterEvidence'], { availability: 'available' }>['voteReceipt'];
   userVote?: {
     commitment?: string;
     voteId?: string;
@@ -374,7 +376,6 @@ function projectFinalizationResource(
     totalExpected: presentation.totalExpected,
     treeSize: presentation.treeSize,
     userVote,
-    voteReceipt: voterEvidence.state === 'available' ? voterEvidence.voteReceipt : undefined,
     receipt: authority.receipt,
     journal: authority.journal,
     imageId: authority.imageId,
@@ -755,9 +756,7 @@ function admitCliVerificationResource(payload: unknown, finalizationId: string):
       `Verification finalization identity mismatch (expected ${finalizationId}, received ${resource.finalizationId})`,
     );
   }
-  if (resource.availability !== 'available') {
-    throw new SmokeCheckError(`Verification result is ${resource.availability}; expected available`);
-  }
+
   if (resource.journal.representation !== 'included') {
     throw new SmokeCheckError('Verification result omitted the requested journal representation');
   }
@@ -889,26 +888,15 @@ export class CLITestHelpers {
     if (!response.ok) await throwCliResponseError(response, 'submit vote');
 
     const payload = await readJsonRecord(response, 'submit vote');
-    const data = getObjectProperty(payload, 'data');
-    const voteId = getStringProperty(data, 'voteId');
-    let leafIndex = getNumberProperty(data, 'leafIndex') ?? getNumberProperty(data, 'bulletinIndex');
-    let merklePath = getStringArrayProperty(data, 'merklePath');
-
-    if (leafIndex === undefined) {
-      if (!voteId) {
-        throw new SmokeCheckError('Vote response: expected a leaf index or a voteId, observed neither');
-      }
-      const proof = await this.fetchVoteProof(voteId, sessionId);
-      leafIndex = proof.leafIndex;
-      merklePath = proof.merklePath;
-    } else if (!merklePath) {
-      merklePath = [];
+    const parsed = VoteResponseSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new SmokeCheckError(`Vote response: ${describeResponseSchemaIssue(parsed.error.issues[0])}`);
     }
-
+    const { voteId, bulletinIndex, bulletinRootAtCast } = parsed.data.data;
     return {
-      ...omitUndefinedProperties({ voteId: voteId }),
-      leafIndex,
-      merklePath,
+      voteId,
+      bulletinIndex,
+      bulletinRootAtCast,
       commitment,
       choice,
       random,
@@ -916,11 +904,11 @@ export class CLITestHelpers {
   }
 
   /**
-   * Generate bot votes
+   * Poll session progress until the server reports all bot votes.
    */
   async generateBotVotes(sessionId: string): Promise<void> {
     // Wait for bot voting to complete using the progress API
-    console.log('[CLITest] Waiting for bot votes to be generated...');
+    console.log('[CLITest] Checking the reported bot vote count...');
 
     const maxAttempts = 70; // 70 seconds max wait
 
@@ -1241,8 +1229,8 @@ export class CLITestHelpers {
   }
 
   /**
-   * Verify STARK proof
-   * Supports both dev mode (Fake) and production mode (Composite) receipts
+   * Check the receipt structure, verify a bundle, or use the reported verification status
+   * according to the proof profile and available evidence.
    */
   async verifySTARK(
     receipt: unknown,
@@ -1274,7 +1262,13 @@ export class CLITestHelpers {
     const reportPath = this.buildVerifierReportPath();
 
     try {
-      const result = await invokeVerifierService({
+      const entries = await readZipEntriesFromBuffer(await fs.readFile(bundlePath), ['journal.json']);
+      const journal = entries.get('journal.json');
+      if (!journal) throw new Error('Bundle journal is missing');
+      const expectedJournal: unknown = JSON.parse(journal.toString('utf8'));
+      if (!isSupportedZkVMJournal(expectedJournal)) throw new Error('Bundle journal is invalid');
+      const result = await verifyBundleJournal({
+        expectedJournal,
         bundlePath,
         expectedImageId,
         reportPath,

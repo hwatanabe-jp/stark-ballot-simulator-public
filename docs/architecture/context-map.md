@@ -16,14 +16,14 @@ owns the reviewed runtime/test map.
 ## System Shape
 
 ```text
-Browser
-  -> apps/web
-  -> API Gateway -> infra/lambdas/public-api
-                 -> apps/api
-                    -> packages/application use cases
-                    -> packages/domain facts and ports
-                    -> packages/aws-adapters and packages/node-adapters
-                       -> DynamoDB, S3, SQS, Step Functions, and the managed GPU prover function
+Browser (apps/web)
+  -> CloudFront (via Cloudflare in production)
+  -> /api and /api/* -> API Gateway (configured origin-verification header)
+  -> infra/lambdas/public-api -> apps/api
+     -> packages/application use cases and packages/domain facts and ports
+     -> packages/aws-adapters and packages/node-adapters -> DynamoDB, S3, SQS
+SQS prover queue -> proof-dispatcher -> Step Functions
+  -> verify image signature, then invoke the published GPU prover function
 
 Other App runtime Lambda entrypoints
   -> application, AWS, and Node adapter boundaries
@@ -50,24 +50,24 @@ UI presentation remain separate responsibilities.
 | `packages/api-contract`                      | Schema-carrying public route inventory, request/response schemas, route metadata, and public error envelopes                                                                      | Public wire shapes are not domain persistence records or runtime handler implementations.                                                                                                 |
 | `packages/application`                       | Cross-context use cases and ports for session reads/mutations, finalization, verification reads and artifact delivery, bot flow, and zkVM-input orchestration                     | Depends on domain facts and injected ports; concrete AWS, filesystem, archive, subprocess, HTTP, and browser adapters stay at the edge.                                                   |
 | `packages/aws-adapters`                      | DynamoDB, S3, SQS, rate-limit, target config-reference, artifact, and concrete persistence adapters                                                                               | Server/runtime only. It may compose application ports and shared Node adapters but does not own browser or public-export behavior.                                                        |
-| `packages/crypto-primitives`                 | Product-neutral strict hex normalization/conversion and SHA-256 primitives                                                                                                        | Neutral leaf package; it does not own domain commitments, Merkle policy, verification semantics, runtime configuration, or concrete adapters.                                             |
+| `packages/crypto-primitives`                 | Product-neutral hex normalization, strict hex decoding, and SHA-256 primitives                                                                                                    | Neutral leaf package; it does not own domain commitments, Merkle policy, verification semantics, runtime configuration, or concrete adapters.                                             |
 | `packages/deployment-authority`              | Pure reviewed deployment-target configuration and source identity, image digest/signing and static manifest admission                                                             | No AWS SDK, credential, filesystem, process, Terraform execution, or operator-side effects; those remain in scripts, Lambda adapters, and Terraform roots.                                |
-| `packages/diagnostics`                       | Runtime logging, request-scoped context, request ID extraction, and log-safe hashing                                                                                              | Diagnostics stay outside deterministic domain behavior.                                                                                                                                   |
+| `packages/diagnostics`                       | Runtime logging, request-scoped context, and log-safe hashing                                                                                                                     | API transport extracts the Gateway request ID. API middleware selects the trusted ID. Diagnostics stay outside deterministic domain behavior.                                             |
 | `packages/domain`                            | Session, election, vote, bulletin, finalization, verification-observation facts, deterministic operations, and runtime ports                                                      | No concrete AWS/filesystem adapters, runtime config readers, browser cache, API payload ownership, verification projections, or zkVM-input translation.                                   |
-| `packages/merkle`                            | Pure CT/RFC 6962 tree construction, inclusion/consistency proof behavior, and proof normalization                                                                                 | Depends only on shared cryptographic primitives; it does not own domain, API, browser, verification-policy, or concrete adapter behavior.                                                 |
+| `packages/merkle`                            | Pure CT-style tree construction (RFC 6962 shape with an application leaf tag), inclusion/consistency proof behavior, and proof normalization                                      | Depends only on shared cryptographic primitives; it does not own domain, API, browser, verification-policy, or concrete adapter behavior.                                                 |
 | `packages/node-adapters`                     | Node filesystem/archive/process adapters, verifier-service execution, ImageID mapping reads, local bundle persistence, and zkVM execution                                         | Server, Lambda, CLI, and test consumers only; these concrete adapters stay outside domain and verification core.                                                                          |
 | `packages/runtime-config`                    | Pure runtime-profile selection, configuration parsing, target-runtime validation, mode classification, and browser-public environment projections                                 | It does not resolve AWS values itself or import domain orchestration, verification core, API handlers, browser UI, or concrete adapters.                                                  |
-| `packages/test-support`                      | Shared fixtures, builders, mock stores, and CLI/test harness helpers                                                                                                              | Test-only. Production packages must not import it from production source.                                                                                                                 |
+| `packages/test-support`                      | Shared fixtures, builders, and CLI/test harness helpers                                                                                                                           | API test support extends the application lifecycle mock. `packages/aws-adapters` owns `MockSessionStore`. Production code must not import `packages/test-support`.                        |
 | `packages/validation`                        | Product-neutral schemas and reusable validation primitives                                                                                                                        | Dependency-light leaf package; it must not depend on product-domain or runtime packages.                                                                                                  |
-| `packages/verification`                      | Verification checks, summaries, display eligibility, browser-local cast calculations, ImageID policy, bitmap/Merkle evidence, and pure bundle/report/private-artifact projections | No concrete filesystem, archive, AWS, session-store, runtime-config, API-payload, browser storage, or localized-copy ownership.                                                           |
+| `packages/verification`                      | Verification checks, summaries, display eligibility, voter-held evidence computation, ImageID policy, bitmap/Merkle evidence, and pure bundle/report/private-artifact projections | No concrete filesystem, archive, AWS, session-store, runtime-config, API-payload, browser storage, or localized-copy ownership.                                                           |
 | `packages/zkvm-contract`                     | TypeScript zkVM wire types, canonical encoding, journal/bitmap helpers, and cross-language vectors                                                                                | Must remain byte-compatible with Rust and independent of API, UI, session, store, Terraform, and proof-execution concerns.                                                                |
 | `zkvm`                                       | RISC Zero Rust contract core, guest method, host CLI, proof generation, journal emission, and Rust-side compatibility tests                                                       | Generates proofs; receipt verification belongs to `verifier-service`. See [`zkvm/README.md`](../../zkvm/README.md).                                                                       |
-| `verifier-service`                           | Standalone Rust receipt discovery and `Receipt::verify(expected_image_id)`                                                                                                        | Used by local/server Node adapters and packaged into the target verification-worker Lambda. See [`verifier-service/README.md`](../../verifier-service/README.md).                         |
+| `verifier-service`                           | Standalone Rust receipt discovery, `Receipt::verify(expected_image_id)` and comparison of the receipt journal with the expected public journal                                    | Used by local/server Node adapters and packaged into the target verification-worker Lambda. See [`verifier-service/README.md`](../../verifier-service/README.md).                         |
 | `formal`                                     | Lean models, proofs, reports, and generated correspondence vectors for selected fail-closed and encoding invariants                                                               | Does not claim to prove the complete app, cryptographic primitives, RISC Zero soundness, AWS behavior, or React UI. See [`formal/README.md`](../../formal/README.md).                     |
 | `infra/lambdas`                              | App runtime entrypoints and the image-signature-verifier wrapper                                                                                                                  | Lambda handlers adapt events and bootstrap runtime dependencies; reusable policy remains in apps/packages or the dedicated verifier cores.                                                |
 | `infra/image-signature-verifier`             | Cryptographic Prover-image signature verification core, pinned native-asset manifest, trust root, and deterministic package contract                                              | The Lambda request/response wrapper is `infra/lambdas/image-signature-verifier`; App Terraform owns immutable versions. See its [README](../../infra/image-signature-verifier/README.md). |
-| `infra/docker`                               | Prover image builds and the async prover entrypoint                                                                                                                               | The entrypoint owns async artifact conversion, public bundle packaging, private artifact promotion, and upload behavior.                                                                  |
-| `infra/terraform`                            | Bootstrap, Foundation and App infrastructure roots                                                                                                                                | `foundation` owns target prerequisites and retained image repositories; `app` owns runtime resources. The deleted legacy account's IaC is retired.                                        |
+| `infra/docker`                               | Prover image builds and async artifact packaging and upload                                                                                                                       | Rust `prover-runtime` starts `entrypoint.sh`, which calls `prover-artifacts` for journal and audit files, packages the public bundle, promotes private artifacts, and uploads outputs.    |
+| `infra/terraform`                            | Bootstrap, Foundation and App infrastructure roots                                                                                                                                | `foundation` owns target prerequisites and retained image repositories; `app` owns runtime resources.                                                                                     |
 | `scripts` (`@stark-ballot/repository-tools`) | Repository guardrails and task-specific build, test, formal, security, public-export, Terraform, and operator automation                                                          | May compose multiple owners, including pure deployment authority, but does not become runtime business-logic authority.                                                                   |
 | `tests/e2e`                                  | Browser workflow and accessibility tests crossing the frontend and server harnesses                                                                                               | Stable selectors and page objects live here because the tests span application boundaries.                                                                                                |
 | `docs` and `public-book`                     | Implementation-oriented contracts and public specifications                                                                                                                       | Documentation records current behavior but is subordinate to implementation and executable tests.                                                                                         |
@@ -111,14 +111,14 @@ The schema-carrying route inventory in
 is selected into runtime modes by
 [`apps/api/src/server/api/routes/definitions.ts`](../../apps/api/src/server/api/routes/definitions.ts);
 [`apps/api/src/server/api/routes/hono.ts`](../../apps/api/src/server/api/routes/hono.ts)
-binds handlers and admits requests for Hono and the API Gateway Lambda runtime.
+composes the Hono app for the server and API Gateway Lambda.
 
 Hono composition registers root request logging once, keeps public CORS outside
 internal callbacks, and mounts session, finalization, verification/artifact and
-bulletin child applications. Resource preparation is bound directly to each
-method/path. `honoBindings.ts` owns the typed handler registry; one composition
-registry checks all mounted children for missing and duplicate routes. Store
-resolution remains request-time and bound to the immutable runtime profile.
+bulletin child applications. `honoRegistration.ts` binds each public method/path to its
+request preparation and typed handler from `honoBindings.ts`. A shared registry detects
+duplicate and missing routes. Store resolution remains request-time and bound to the
+immutable runtime profile.
 
 Handlers receive schema-derived route input separately from admitted context,
 which carries trusted transport metadata, dependencies, and validated identifiers.
@@ -177,8 +177,9 @@ must stop acting if another tab replaces the session.
 
 One `finalizationId` scopes state, verifier work/results, observations, and
 bundle/report selection and locators. Sync and async creation use the same
-strict resource. A succeeded resource carries proof-bound journal authority,
-presentation, gated voter evidence, and artifact availability.
+strict resource. A succeeded resource carries journal authority,
+presentation, gated voter evidence, and artifact availability. Receipt verification
+compares that journal with the journal inside the receipt.
 Concrete queues, executors, S3, verifier, ImageID, rate limits, and bundle
 construction belong in `apps/api/src/server/composition/finalizationDependencies.ts`.
 The raw-body callback at
@@ -197,8 +198,7 @@ Keep shared leaf utilities with their semantic owners:
 - Raw cookie parsing: `apps/web`; bounded request-byte reading: API HTTP
   transport, with endpoint-owned limits and response mapping.
 - Generic polling and CLI presentation fixtures: `packages/test-support`,
-  for tests/diagnostics only. Production retry policy stays local; benchmark
-  batching stays scripts-owned.
+  for tests/diagnostics only. Production retry policy stays local.
 
 ## Runtime Configuration Authority
 
@@ -214,7 +214,7 @@ authorities are:
   for target logging, deployment identity, source SHA, and deployment-mode
   validation;
 - [`packages/aws-adapters/src/config/awsRuntimeConfigReferenceResolver.ts`](../../packages/aws-adapters/src/config/awsRuntimeConfigReferenceResolver.ts)
-  for target SSM and Secrets Manager resolution; and
+  for target SSM resolution; and
 - [`infra/terraform/app/target_lambdas.tf`](../../infra/terraform/app/target_lambdas.tf)
   plus [`infra/terraform/app/locals.tf`](../../infra/terraform/app/locals.tf)
   for injected values and account/environment-scoped reference paths.
@@ -222,10 +222,10 @@ authorities are:
 Those authorities cover, among other classes, capability and vote secrets,
 Turnstile inputs, the expected CloudFront origin-verification header reference,
 log-salt and target observability fields, proof and verification queues,
-GPU function deployment identity and operations-ledger inputs (the deployed
-Lambda name ends in `-semaphore-janitor`).
-Target runtime values fail closed when required references or deployment
-identity fields are missing or inconsistent.
+and operations-ledger inputs (the deployed Lambda name ends in `-semaphore-janitor`).
+[`prover.tf`](../../infra/terraform/app/prover.tf) injects the GPU image digest and deployment identity
+that [`contract.rs`](../../zkvm/prover-runtime/src/contract.rs) validates. Target runtime values fail closed
+when required references or deployment identity fields are missing or inconsistent.
 
 ## Cross-Cutting Authorities
 
@@ -266,9 +266,9 @@ session alone: an old ID from the eventually consistent index must not suppress
 the current ID. Newer expiries are attempted first to reduce starvation of recent
 work when the invocation budget is exhausted. It does not scan session or vote
 records. Terminal candidates are skipped after a current-state read. The index is eventually consistent;
-subsequent scheduled runs revisit missing candidates. The index is not sparse:
-every sessions-table record with both key attributes incurs index storage and
-write cost, including non-finalization records. Low-cardinality `itemType` keys
+subsequent scheduled runs revisit missing candidates. The index omits the receipt-board counter,
+which has no `expiresAt`. Every sessions-table record with both key attributes incurs
+index storage and write cost, including non-finalization records. Low-cardinality `itemType` keys
 can concentrate traffic, and index write throttling can affect base-table writes.
 The separate votes table is unaffected. This preserves the current record shape;
 capacity review must consider the extra writes as well as query volume.
@@ -280,26 +280,21 @@ pair switch.
 ports. The adapter derives execution ARNs from the trusted target state machine
 and admitted finalization ID, normalizing exact SDK errors. Pending work has a
 60-second initial grace and the validated dispatch deadline (default 900 seconds).
-Missing dispatch beyond that deadline fails; a terminal execution without a
-pending outcome records FINALIZATION_OUTCOME_UNRECORDED. Running executions
-record timeout, execution failure/abort, or unrecorded outcome, never proof success.
-Terminal observations wait 60 seconds for the writer before a transition attempt.
-Lifecycle stores retain their existing locks/CAS. A rejected write re-reads
-current state, preserving a concurrent success, cancellation, or newer identity.
-Storage and observation failures propagate for retry; no unsaved failure is
-returned by the API.
+Missing dispatch past that deadline fails. A running execution leaves state unchanged.
+Reconciliation gives the writer 60 seconds after an execution stops. It records
+`FINALIZATION_OUTCOME_UNRECORDED` for pending work or unrecorded success.
+For a running finalization, it records the observed timeout, failure, or abort.
+Stores retain their locks/CAS. Dynamo can return the current record on policy rejection.
+If a write throws, reconciliation re-reads and rethrows only for the same unfinished finalization.
+Observation errors propagate for retry. The API never returns an unsaved failure.
 
-The writer has a 120-second invocation budget. Pagination visits every candidate;
-a failed candidate does not prevent later candidates from being attempted. The
-summary reports `visited` index rows (including skipped/failed rows), not successful
-state transitions. Candidate failures log only admitted correlation IDs (session
-hashed) and allowlisted error names; messages, causes and raw candidate data are
-excluded. The invocation still fails after all candidate errors, including policy
-rejections: claiming success would conceal unresolved work. Operators use these
-logs and canonical rejection events to distinguish persistent invalid data from
-transient failures. This allows Lambda retries and the existing
-writer Errors alarm. EventBridge retries delivery twice within five minutes;
-its FailedInvocations alarm is passive, and the next schedule repeats the query.
+The writer has a 120-second invocation budget. A query error or invocation timeout stops pagination.
+Each sweep starts a fresh query, continues past candidate errors, and fails after the last page
+if it caught any. The `visited` count includes skipped and failed rows. Candidate errors log only
+admitted correlation IDs (session hashed) and allowlisted error names. These logs and canonical
+rejection events help operators distinguish invalid data from transient failures. Lambda can retry
+a failed sweep, which counts in the writer's Errors metric. EventBridge retries delivery twice within five minutes
+and reports exhausted delivery in FailedInvocations; the next schedule repeats the query.
 Growing candidate volume or sustained invocation timeouts requires operational
 capacity review; there is no claim of an unbounded throughput guarantee.
 
@@ -311,10 +306,8 @@ context. Keep semantic
 terms such as `finalization`, `authority`, and `reviewed` when they distinguish
 security or lifecycle boundaries. Descriptive invariant test names may be longer.
 
-AWS names use the configured target prefix plus a short purpose suffix. Scheduled
-finalization work uses `finalization-sweep`; its delivery alarm uses
-`finalization-sweep-delivery`. Validate fully expanded names for every configured
-target against the service-specific limits, and keep rule names aligned with the
-exact deployment IAM inventory. Existing physical resource names, stored
-keys and public wire fields are identities: cosmetic shortening must not silently
+App EventBridge rules use the configured target prefix plus a short purpose suffix.
+Scheduled finalization work uses `finalization-sweep`. Tests check each target's expanded rule names against
+the EventBridge character set and 64-character limit. Existing physical resource names,
+stored keys and public wire fields are identities: cosmetic shortening must not silently
 replace deployed resources or alter retained authority.

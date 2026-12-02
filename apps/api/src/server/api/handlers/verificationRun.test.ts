@@ -1,3 +1,10 @@
+import * as storeInstance from '@stark-ballot/aws-adapters/store/storeInstance';
+import { createHonoApp } from '../routes/hono';
+import {
+  createReceiptJournalMismatch,
+  hasNativeVerifier,
+  nativeVerifierPath,
+} from '@stark-ballot/test-support/testing/receipt-journal-fixture';
 import { resolveExpectedImageId } from '@stark-ballot/verification/image-id';
 import { loadPublicImageIdMapping } from '@stark-ballot/node-adapters/image-id-mapping';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
@@ -41,14 +48,14 @@ import type { FinalizeRateLimitContext } from '../middleware/rateLimit';
 import { runVerificationHandler } from './verificationRun';
 
 const verifierServiceMocks = vi.hoisted(() => ({
-  invokeVerifierService: vi.fn(),
+  verifyBundleJournal: vi.fn(),
 }));
 const verificationQueueMocks = vi.hoisted(() => ({
   publishVerificationWorkMessage: vi.fn(),
 }));
 
 vi.mock('@stark-ballot/node-adapters/verifier-service-client', () => ({
-  invokeVerifierService: verifierServiceMocks.invokeVerifierService,
+  verifyBundleJournal: verifierServiceMocks.verifyBundleJournal,
 }));
 vi.mock('@stark-ballot/aws-adapters/sqs/publishVerificationWorkMessage', () => ({
   publishVerificationWorkMessage: verificationQueueMocks.publishVerificationWorkMessage,
@@ -462,7 +469,7 @@ describe('runVerificationHandler', () => {
     expect(markVerificationRunning).not.toHaveBeenCalled();
     expect(recordAwsVerificationDeliveryMetadata).not.toHaveBeenCalled();
     expect(completeVerificationResult).not.toHaveBeenCalled();
-    expect(verifierServiceMocks.invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifierServiceMocks.verifyBundleJournal).not.toHaveBeenCalled();
   });
 
   it('enqueues target verification work and returns running without synchronous Lambda invoke', async () => {
@@ -602,7 +609,7 @@ describe('runVerificationHandler', () => {
   it('rolls back running verifier state when the local verifier invocation fails', async () => {
     const loggerErrorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     await prepareLocalBundle();
-    verifierServiceMocks.invokeVerifierService.mockRejectedValue(new Error('verifier unavailable'));
+    verifierServiceMocks.verifyBundleJournal.mockRejectedValue(new Error('verifier unavailable'));
     const initialResult = buildFinalizationResult();
     const { store, markVerificationRunning, rollbackVerificationResult } = createVerificationRunStore(initialResult, {
       deliveryMetadata: null,
@@ -629,7 +636,7 @@ describe('runVerificationHandler', () => {
     const privateArtifactText =
       'input.json contained vote opening 7; s3://private-bucket/sessions/private-session/private-execution/input.json';
     const privateToken = 'v1.private-capability-token-material.private-signature-material';
-    verifierServiceMocks.invokeVerifierService.mockRejectedValue(
+    verifierServiceMocks.verifyBundleJournal.mockRejectedValue(
       new Error(`${privateArtifactText}; token=${privateToken}`),
     );
     const loggerErrorSpy = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
@@ -661,7 +668,7 @@ describe('runVerificationHandler', () => {
 
   it('persists local-bundle verifier state without own undefined delivery fields', async () => {
     const { bundlePath, reportPath } = await prepareLocalBundle();
-    verifierServiceMocks.invokeVerifierService.mockResolvedValue({
+    verifierServiceMocks.verifyBundleJournal.mockResolvedValue({
       status: 'failed',
       report: validVerificationReport,
     });
@@ -675,9 +682,10 @@ describe('runVerificationHandler', () => {
 
     expect(response.status).toBe(200);
     expect(getStringProperty(data, 'verificationStatus')).toBe('failed');
-    expect(verifierServiceMocks.invokeVerifierService).toHaveBeenCalledWith({
+    expect(verifierServiceMocks.verifyBundleJournal).toHaveBeenCalledWith({
       bundlePath,
       expectedImageId,
+      expectedJournal: localResult.journal,
       reportPath,
     });
     expect(markVerificationRunning).toHaveBeenCalledWith(sessionId, finalizationId);
@@ -687,6 +695,86 @@ describe('runVerificationHandler', () => {
       report: validVerificationReport,
     });
   });
+
+  it.skipIf(!hasNativeVerifier)(
+    'serves the same tally mismatch through the terminal result, protected report and verification resource',
+    async () => {
+      const { bundlePath, reportPath } = await prepareLocalBundle();
+      const { receipt, receiptJournal, expectedJournal } = createReceiptJournalMismatch(expectedImageId);
+      await fs.writeFile(path.join(bundlePath, 'receipt.json'), JSON.stringify(receipt));
+      await fs.writeFile(path.join(bundlePath, 'journal.json'), JSON.stringify(receiptJournal));
+      const { verifyBundleJournal } = await vi.importActual<
+        typeof import('@stark-ballot/node-adapters/verifier-service-client')
+      >('@stark-ballot/node-adapters/verifier-service-client');
+      verifierServiceMocks.verifyBundleJournal.mockImplementation(verifyBundleJournal);
+      vi.stubEnv('VERIFIER_SERVICE_BIN', nativeVerifierPath);
+      const result = buildFinalizationResultFromJournal({ journal: expectedJournal, imageId: expectedImageId });
+      const voting = buildVotingRecord();
+      const voteId = '550e8400-e29b-41d4-a716-446655440000';
+      const commit = '0x' + '34'.repeat(32);
+      const append = voting.bulletin.appendVote(voteId, commit.slice(2));
+      voting.votes.set(0, {
+        voteId,
+        commit,
+        rootAtCast: append.rootAtAppend,
+        vote: 'A',
+        rand: '0x' + '01'.repeat(32),
+        timestamp: voting.lastActivityMs,
+      });
+      voting.userParticipation = { status: 'cast', voteIndex: 0 };
+      let terminal: VerificationResult = { status: 'not_run' };
+      const { store } = createVerificationRunStore(result, {
+        deliveryMetadata: null,
+        storeOverrides: {
+          getVotingRecord: async () => voting,
+          getSessionIdentity: async () => ({
+            ...buildIdentity(),
+            electionId: expectedJournal.electionId,
+            electionConfigHash: expectedJournal.electionConfigHash,
+          }),
+          getVoteByIdWithProof: async () => null,
+          getFinalizationRecord: async () => buildFinalizationRecord(result),
+          getVerificationResultRecord: async () => verificationRecord(terminal),
+          completeVerificationResult: async (_session, _finalization, value) => {
+            terminal = value;
+            return verificationRecord(value);
+          },
+        },
+      });
+      vi.spyOn(storeInstance, 'getGlobalStore').mockReturnValue(store);
+      const app = createHonoApp({ basePath: '/api', mode: 'lambda', runtimeProfile: localVerificationRuntimeProfile });
+      const base = `http://localhost/api/sessions/${sessionId}/finalizations/${finalizationId}`;
+      const headers = { [SESSION_CAPABILITY_HEADER]: createSessionCapabilityToken({ sessionId }, capabilitySecret) };
+      const post = await app.request(base + '/verification', {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: '{}',
+      });
+      expect(post.status).toBe(200);
+      expect(await post.json()).toMatchObject({ data: { verificationStatus: 'failed' } });
+      const wire = JSON.parse(await fs.readFile(reportPath, 'utf8'));
+      expect(wire).toMatchObject({
+        status: 'failed',
+        errors: expect.arrayContaining(['Receipt journal mismatch: verifiedTally']),
+      });
+      expect(terminal).toMatchObject({ status: 'failed', report: { errors: wire.errors } });
+      const artifact = await app.request(base + '/artifacts/report', { headers });
+      expect(artifact.status).toBe(200);
+      expect(await artifact.text()).toBe(await fs.readFile(reportPath, 'utf8'));
+      const resource = await app.request(base + '/verification?include=journal', { headers });
+      const body = await resource.json();
+      expect(resource.status, JSON.stringify(body)).toBe(200);
+      expect(body).toMatchObject({
+        data: {
+          verifierResult: { status: 'failed', report: { status: 'failed', errors: ['Verification failed'] } },
+          verification: {
+            checks: expect.arrayContaining([expect.objectContaining({ id: 'stark_receipt_verify', status: 'failed' })]),
+          },
+          journal: { value: expectedJournal },
+        },
+      });
+    },
+  );
 
   it('fails closed for stale execution locators before invoking the verifier', async () => {
     const { store, markVerificationRunning, completeVerificationResult } = createVerificationRunStore(

@@ -6,12 +6,12 @@ defines the signals and their limits.
 
 ## Identify the record shape
 
-| Producer             | Where to look                                                                                                                                                                                                                                                               |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node Lambda handlers | The native JSON envelope carries `timestamp`, `level` and `requestId` outside the record. Read application fields under `message.*`. Most handlers use the shared logger. The image-signature verifier emits one bounded, closed-field object through its dedicated logger. |
-| GPU prover           | Read the flat NDJSON `prover_summary` record.                                                                                                                                                                                                                               |
-| Operations ledger    | Read the flat, allowlisted event for the named pipeline, accepted deployment or alarm transition.                                                                                                                                                                           |
-| REST API Gateway     | Read the flat access log. Join its `requestId` to the application's `request_id`. Both use the trusted `requestContext.extendedRequestId`.                                                                                                                                  |
+| Producer             | Where to look                                                                                                                                                                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node Lambda handlers | The JSON envelope holds `timestamp`, `level` and `requestId`. Read app fields under `message.*`. Most use the shared logger. The image-signature verifier logs bounded `verification_started` and `verification_completed` objects with fixed fields. |
+| GPU prover           | Read the flat NDJSON `prover_summary` record.                                                                                                                                                                                                         |
+| Operations ledger    | Read the flat, allowlisted event for the named pipeline, accepted deployment or alarm transition.                                                                                                                                                     |
+| REST API Gateway     | Read the flat access log. Join its `requestId` to the application's `request_id`. Both use the trusted `requestContext.extendedRequestId`.                                                                                                            |
 
 A Lambda metric filter selects `$.message.*`. Searching those fields on a flat record
 can produce an empty result for a healthy producer. Missing trusted Gateway identity
@@ -20,20 +20,20 @@ tracing are disabled. Client-supplied request IDs cannot establish the join.
 
 ## Correlate without exposing evidence
 
-Target profiles require JSON logging, an admitted deployment identity, and a resolved
-target-specific salt reference. The [runtime profile](../../packages/runtime-config/src/env/runtimeProfile.ts)
-owns configuration. A local default salt is invalid on AWS. Split the window at a salt
+The [runtime profile](../../packages/runtime-config/src/env/runtimeProfile.ts) admits the target-specific salt reference.
+The [observability validator](../../packages/runtime-config/src/env/observability.ts) requires JSON logging,
+a valid deployment identity and a resolved salt other than the local default. Split the window at a salt
 rotation because the domain-separated `ip_*`, `sid_*` and `key_*` hashes change.
 
 - Never log capability tokens, secret values, raw cookies, vote openings,
   private zkVM inputs, private artifact contents, presigned URLs, raw IP
   addresses, raw session IDs, full S3 keys or URIs, or local bundle paths.
 - Production call sites must hash storage keys and paths before logging them.
-  Use bounded `finalization_id` values for runtime lifecycle correlation and
-  the allowlisted bounded `pipeline_execution_id` only in normalized ledger
-  records. Keep both out of metric dimensions. Prefer the domain-separated
-  `ip_*`, `sid_*`, and `key_*` hashes wherever raw identifiers or storage
-  locations would otherwise be exposed.
+  Correlate runtime events by bounded `finalization_id`. Use the bounded
+  `pipeline_execution_id` in accepted-deployment events, normalized ledger
+  records and pipeline-failure SNS notifications. Keep both out of metric dimensions.
+  Prefer the domain-separated `ip_*`, `sid_*` and `key_*` hashes for IPs,
+  session IDs and storage locations.
 - Keep debug-level records narrow, bounded, and temporary. Logging failure must
   not change application, verification, or cryptographic decisions.
 
@@ -48,14 +48,14 @@ failure category and scenario. A browser that submits no observation produces no
 1. Confirm target, log group, retention window, producer shape and deployed source.
    Compare REST access logs with the Lambda invocation. An edge or pre-handler rejection
    can leave no application event. Inspect the [admission boundary](./security.md#admission-evidence).
-2. For Lambda records, check the object under `message`, then the JSON logger bootstrap,
-   salt reference and deployed configuration. For the GPU and ledger, use their flat fields.
+2. For Node Lambda records, inspect `message`. Check the bootstrap and salt reference for shared-logger handlers.
+   The image-signature verifier uses `console.log`. For the GPU and ledger, use their flat fields.
 3. For a missing `finalization_admitted`, check the first durable transition from absent
-   state to pending. Its application fields are `event` and `finalization_id`. Idempotent
+   state to pending. Look for `event` and `finalization_id` alongside the common logger fields. Idempotent
    retries emit no second admission. Deduplicate deliveries by that bounded identifier.
    Allow the completion deadline and event-delivery grace before classifying a stall.
    Zero eligible attempts is insufficient evidence.
-4. For a stuck attempt, check the one-minute sweep's exhausted-delivery alarm, then
+4. For a stuck attempt, check the one-minute sweep's `FailedInvocations` metric, then
    writer errors, index reads and persistence. A sweep summary counts visited rows and
    failures. Only the persisted outcome establishes a completed transition.
 5. For a missing verification event or metric, confirm the terminal browser submission,

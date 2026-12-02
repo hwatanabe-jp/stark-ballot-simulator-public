@@ -1,7 +1,6 @@
 # STARK Ballot Simulator 検証バンドル & 検証フロー（現行実装）
 
-このドキュメントは **現行コードに基づく実装仕様** をまとめたものです。設計案や計画ではなく、
-`apps/` / `packages/` / `infra/docker/` / `infra/terraform/` が示す挙動を唯一の真実とします。
+本仕様は `apps/`、`packages/`、`infra/` と、guest 集計の `zkvm/`、receipt 検証の `verifier-service/` に基づきます。
 
 ## 実装の参照先
 
@@ -9,13 +8,13 @@
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 検証ステップ/チェック生成                   | `packages/verification/src/verification/build-verification-steps.ts`, `packages/verification/src/verification/build-verification-checks.ts`                                                                                                                                                                                                               |
 | チェック定義                                | `packages/verification/src/verification/verification-checks.ts`                                                                                                                                                                                                                                                                                           |
-| evidence acquisition / check context        | `packages/verification/src/verification/engine/{types,admit-evidence,evaluate-checks}.ts`                                                                                                                                                                                                                                                                 |
+| evidence acquisition / check context        | `apps/api/src/server/api/handlers/verify.ts`（取得）、`packages/verification/src/verification/engine/{types,admit-evidence,evaluate-checks}.ts`（admission・評価）                                                                                                                                                                                        |
 | verification resource GET                   | `apps/api/src/server/api/handlers/verify.ts`                                                                                                                                                                                                                                                                                                              |
 | verification resource POST                  | `apps/api/src/server/api/handlers/verificationRun.ts`                                                                                                                                                                                                                                                                                                     |
 | verification observation POST               | `apps/api/src/server/api/handlers/verificationObservation.ts`                                                                                                                                                                                                                                                                                             |
 | shared presentation policy                  | `packages/verification/src/verification/verification-presentation-policy.ts`                                                                                                                                                                                                                                                                              |
 | verifier report / process protocol          | `packages/verification/src/verification/verifier-service-report.ts`, `packages/node-adapters/src/verifier-service-client.ts`                                                                                                                                                                                                                              |
-| browser-local cast checks                   | `packages/verification/src/verification/local-cast-checks.ts`、`apps/web/src/routes/verify/lib/local-cast-evidence.ts`                                                                                                                                                                                                                                    |
+| browser-local cast checks                   | `packages/verification/src/verification/local-cast-checks.ts`、`packages/verification/src/verification/recorded-cast-checks.ts`、`apps/web/src/routes/verify/lib/local-cast-evidence.ts`                                                                                                                                                                  |
 | bundle/report 配布                          | `packages/application/src/verification/artifact-reader.ts`、`packages/node-adapters/src/local-artifact-reader.ts`、`packages/aws-adapters/src/aws/s3-artifact-reader.ts`、`apps/api/src/server/api/handlers/verificationBundles.ts`                                                                                                                       |
 | public bundle manifest                      | `packages/verification/src/verification/public-bundle-manifest.{json,ts}`                                                                                                                                                                                                                                                                                 |
 | sync artifact payload / ZIP 生成・admission | `packages/verification/src/verification/verification-bundle.ts`（pure payload）、`packages/node-adapters/src/verification-bundle.ts`（永続化・ZIP 生成・completed-archive admission）                                                                                                                                                                     |
@@ -29,10 +28,10 @@
 ## 用語
 
 - **receipt**: zkVM 実行の receipt artifact（`Receipt::verify(expectedImageId)` 対象）。`RISC0_DEV_MODE=1` の fake receipt は開発用 artifact であり、production STARK proof evidence ではない。Production STARK proof evidence として扱えるのは、dev-mode ではない verifier success のみ。
-- **journal**: zkVM の公開出力（集計結果・整合性情報など）。`journal.json` は Rust host が receipt を decode して投影した JSON であり、opaque な receipt serde bytes や固定 packed layout ではない
+- **journal**: zkVM の公開出力。Rust host が receipt から decode する。sync の `journal.json` は executor の結果（mock は TypeScript）を投影する
 - **input**: zkVM 入力（witness を含む。公開禁止）
 - **public-input**: input から witness を除いた公開入力
-- **verification.json**: verifier-service の full report。public `bundle.zip` には含めず、session capability で保護された `/api/sessions/:sessionId/finalizations/:finalizationId/artifacts/report` からのみ配布する
+- **verification.json**: verifier-service の full report（sync mock は API 生成の `dev_mode`）。公開 ZIP の対象外。配布は capability 必須の `/api/sessions/:sessionId/finalizations/:finalizationId/artifacts/report` のみ
 - **bundle.zip**: 公開可能な証拠だけを収録したパッケージ
 - **finalizationId**: create、current lifecycle、verification work、observation、bundle/report
   locator を一貫して識別する唯一の repository lifecycle ID。event の snake_case field は
@@ -46,19 +45,15 @@
 user vote または S3/S4 の対象 bot に限定し、所有権違反は `VOTE_NOT_FOUND` とします。
 input-commitment は hash だけを返し、browser/CLI に private input や bot opening を配布しません。
 
-Finalization create の sync `200` / async `202` と current `GET` は同じ strict
-`FinalizationResource` union を返します。全 variant は `finalizationId`, `queuedAtMs`, `status` を持ち、状態に応じて `startedAtMs`, `completedAtMs`, `failedAtMs`,
-`timeoutAtMs` を要求します。succeeded の `result` は proof-bound `authority`、derived
-`presentation`、`available | verification-gated` の discriminated
-`voterEvidence`、`artifactAvailability` に partition されます。
+create（sync `200` / async `202`）の `data` は strict な `FinalizationResource`、current GET（`200`）は同じ型か、集計作成前なら `null` です。
+全 variant が `finalizationId`, `queuedAtMs`, `status` を持ち、状態別に `startedAtMs`, `completedAtMs`, `failedAtMs`, `timeoutAtMs` を要求します。
+succeeded の `result` は `authority`（journal、host 申告の ImageID、任意の receipt・election manifest・close statement）、
+derived `presentation`、`voterEvidence`（`available | verification-gated`）、`artifactAvailability` を持ちます。
 bitmap の `available` は terminal success と同じ durable commit に admit された sidecar だけを表します。
 集計 GET は保存済み状態だけを返し、実行基盤の状態照合は定期 writer が担います。
 
-application 内では public-audit 3点、receipt、receipt publication、bitmap evidence をそれぞれ
-`available | unavailable` の閉じた状態として扱います。file/DynamoDB の既存 flat record は変更せず、
-application-owned pure codec がこの1つの exact-current 保存形と internal union の間を
-encode/decode します。adapter は I/O だけを所有し、別の parser、key list、compatibility reader、
-dual writer を持ちません。
+public-audit 3点、receipt、receipt publication、bitmap evidence は各々 `available | unavailable` です。
+application の pure codec が union と file/DynamoDB 共通の flat record を相互変換し、adapter は I/O のみを担います。
 
 public finalization schema は authority、journal、report、public-audit、voter evidence、bitmap、
 tamper/scenario の重複事実を相互照合します。矛盾した payload を補正・正規化せず、external JSON
@@ -73,16 +68,16 @@ internal HMAC route で、public route inventory、browser contract、API Gatewa
 通常の画面は journal 本体を要求しません。`include=journal` を指定した場合だけ `journal.value` を返します。
 [検証 resource の API 契約](../ui/api-contract.md#verification-artifact-authority-と-admission) が公開フィールドと admission を定義します。
 available resource では path identity、proof authority、journal、report、check/step、voter evidence、
-scenario、presentation policy を相互照合します。exact CT proof が取得できなければ
-`voterEvidence.availability="unavailable"` とし、関係する check を未実行として扱います。
+scenario、presentation policy を相互照合します。exact CT proof 不在・`CT_PROOF_UNAVAILABLE` は
+`voterEvidence.availability="unavailable"`（投票レシートに依存する Recorded の必須 check 3 件は `not_run`）、他の store error は HTTP エラーです。
 
 ### Authority と count semantics
 
-- `journal.value` が、`include=journal` で要求したときの canonical proof-bound payload です。
+- `journal.value` は、`include=journal` で要求したときに返す保存済み journal です。guest が出力する 19 field は、検証時に verifier が receipt 内の journal と比較します。host が付ける `imageId` と、mock の TypeScript 生成 journal は比較の対象外です。
 - `proofAuthority` の `verifiedTally`, `bulletinRoot`, `sthDigest`, `seenIndicesCount`, `missingSlots`, `invalidPresentedSlots`, `rejectedRecords`, `excludedSlots`, `seenBitmapRoot`, `includedBitmapRoot`, `inputCommitment`, `treeSize`, `totalExpected` は admitted journal authority から project されます。
 - `publicInputAuthority`, `electionManifest`, `closeStatement` は journal-derived cache ではありません。input-side authority、election-config-derived artifact、hybrid artifact として独立した整合性規則を持ち、handler は `counted_*` check の内部入力に使います。
 - `presentation.tally`, `tamperDetected`, `tamperSummary`, `scenarioId` は presentation state であり、proof authority ではありません。
-- `proofAuthority.imageId` は host-provided claim です。`journal.imageId` は comparison-only metadata であり、canonical proof output ではありません。production verification が `success` となり、report の `expected_image_id` と `receipt_image_id` が一致した場合に、その `receipt_image_id` を proved identity として扱います。
+- `proofAuthority.imageId` は host-provided claim です。async 復元は host metadata の `journal.imageId` を優先します。expected ImageID はデプロイ済みの `public/imageId-mapping.json` のみから取得します。production verification が `success` となり、report の `expected_image_id` と `receipt_image_id` が一致した場合に、その `receipt_image_id` を proved identity として扱います。
 - `missingSlots`: guest に提示されなかった bulletin slot 数
 - `invalidPresentedSlots`: 提示された in-range slot のうち計上に失敗した slot 数
 - `rejectedRecords`: 提示された record のうち検証で reject された record 数
@@ -114,12 +109,10 @@ artifact を使います。
 
 ### Fail-closed response
 
-verification read の準備結果は `200` の success envelope 内で fail closed します。
-`availability: "unavailable"` の reason は `finalization_not_current |
-user_vote_unavailable`、`availability: "corrupt"` の reason は `invalid_artifact |
-incomplete_session_authority | session_identity_mismatch | voter_evidence_mismatch` です。どちらも
-`finalizationId`, `reason`, 安全な `message` を返します。UI/CLI admission は未知または malformed
-な resource も `reason: "invalid_artifact"` の `corrupt` に畳み込み、Verified にしません。
+検証 GET の `200` は `availability: "available"` のリソースを返します。
+古い集計 ID は `404 VERIFICATION_NOT_FOUND`（`Cache-Control: no-store`）、保存された証跡の不整合は
+`500 INVALID_FINALIZATION_ARTIFACT`（投票時の記録と合わない CT proof は上記の unavailable）、未投票は `400 USER_NOT_VOTED` です。読み取り失敗の内部理由はサーバーログに記録します。
+UI は古い ID を取得不可、証跡の不整合・応答形式の不正・応答 ID の不一致を破損として表示し、ポーリングを終了します。CLI は検証を中断します。
 
 `SESSION_NOT_FINALIZED` や `USER_NOT_VOTED` などの auth / capability / precondition failure は
 `400` 系です。詳細な finalized-artifact contract は `verify.ts`, `verificationRun.ts`,
@@ -127,16 +120,16 @@ incomplete_session_authority | session_identity_mismatch | voter_evidence_mismat
 
 ## `POST /api/sessions/:sessionId/finalizations/:finalizationId/verification`
 
-この strict-empty-body POST は path の current `finalizationId` に対して expected ImageID を
-解決し、`Receipt::verify(expectedImageId)` を実行するか、同じ finalization の既存状態を
-idempotent に返します。running は再送も `202`、terminal は `200` です。
+strict-empty-body POST は terminal なら ImageID 解決前に保存済み status を `200` で返します。
+新規実行は ImageID を解決し、`Receipt::verify(expectedImageId)` と、receipt 内の journal と保存済み finalization の journal の一致を要求します。running は再送も `202`、AWS は投入記録がなければ再投入します。
 古い finalization ID の検証 POST は `409 FINALIZATION_NOT_CURRENT` で拒否します。
 
 - AWS target runtime の authoritative `s3BundleKey` は
   `recordType: "verification-work"` と current `finalizationId` を持つ exact work item として
   verification queue に投入し、queue-triggered `verification-worker` が処理する。API は worker
-  Lambda を同期 invoke しない
-- local profile は S3 locator を受理せず、trusted local bundle だけを直接
+  Lambda を同期 invoke しない。worker は work の `finalizationId` で succeeded finalization を読み、その
+  journal を verifier に渡す。該当 record のない work は stale として破棄する
+- local profile は S3 locator を受理せず、trusted local bundle と admitted finalization の journal を直接
   `verifier-service` に渡す。artifact backend と profile の混在は fail closed する
 - verifier の full report は protected `verification.json` として保存する
 - DynamoDB-backed runtime は verification state を session identity / voting /
@@ -186,9 +179,8 @@ conflict です。いずれも event を二重 emit しません。marker は fu
 消えない persistence guard に含めます。CAS 成功後に event emit を最大1回試みますが、
 CloudWatch delivery の exactly-once 保証ではありません。
 
-この観測は画面の verdict を gate、変更しません。browser は同じ fingerprint に対する
-deterministic 4xx を terminal とし、`408` / `425` / `429`、network failure、5xx だけを
-dependency state が変わったときに best-effort で再試行します。timer polling は行いません。
+観測は画面の verdict に影響しません。browser は同じ fingerprint の 4xx（`408` / `425` / `429` を除く）を terminal とします。
+他の失敗（成功応答の schema 不正を含む）は依存状態の変化時に再試行します。timer は使いません。
 
 ## 検証 check と verdict authority
 
@@ -215,12 +207,15 @@ STARK:   stark_image_id_match, stark_receipt_verify
 required となる check 群から server-side に導出します。`cast_as_intended` は GET verification resource では
 `castSource='client'` のため server-side で `not_run` とします。verify page は admitted
 verification resource の `voterEvidence` から receipt を取得し、browser session の
-`electionId` / `myVote` / `myRand` と組み合わせて local check を再計算します。
+`electionId` / `myVote` / `myRand` と組み合わせて local check を再計算します。続けて、browser session に保存した
+`voteId` / `bulletinIndex` / `bulletinRootAtCast` を receipt と比較します。不一致なら
+`recorded_consistency_proof` と `recorded_root_at_cast_consistent` を `failed`、保存がなければ `not_run` にします
+（server の `failed` は保ちます）。
 
 summary、stage status、fully-verified label eligibility、display precedence の単一 authority は
 `packages/verification/src/verification/verification-presentation-policy.ts` です。browser-local
-cast calculation は `local-cast-checks.ts` が所有し、web は local result を server checks に
-overlay して同じ policy を再評価します。policy は checks と
+cast calculation は `local-cast-checks.ts`、保存した cast record との比較は `recorded-cast-checks.ts` が
+所有します。web、CLI flow、develop smoke は、両方の結果を server checks に反映してから同じ policy を再評価します。policy は checks と
 `missingSlots/invalidPresentedSlots/rejectedRecords/excludedSlots` context を受け取ります。
 
 ### ブラウザでの開始・表示・中断
@@ -234,13 +229,12 @@ overlay して同じ policy を再評価します。policy は checks と
 3. 検証開始前に `VERIFICATION_GATED_KEYS`（`user.voteReceipt`、`user.merklePath`）を保存・表示しません。
    実待機後に session identity と継続権限を再確認し、最新 payload の evidence を同じ session へ保存します。
    unmount、session 置換、権限失効後の応答は evidence や完了状態を公開しません。
-4. Cast overlay 後の checks に共有 policy を適用し、required checks から各 stage の表示状態と verdict を
-   導出します。四つの stage は一括反映します。STARK 依存項目は既存の失敗を保持し、それ以外は gate の
-   成功前は pending、gate 失敗時は failed と表示します。sequence 完了後も pending / running が残れば
-   最終 summary は出しません。download は sequence 完了後に有効です。
+4. Cast overlay と cast record の比較の後、共有 policy は required checks から stage status を導出し、verdict を判定します。4 stage は一括反映します。
+   表示中の結果は保存した opening と cast record に結び付き、同じ session で値が変われば取り下げます。
+   STARK 依存項目は既存の失敗を保持し、他は gate 成功まで pending、失敗時は failed です。
+   sequence 完了で download を有効にします。pending / running が残れば最終 summary は出しません。
 5. stage の `inputs` は定義から集約した metadata です。[カード](../ui/design-spec-transparent-trust.md#verification-card)
-   は各 check の inputs で行直下の evidence を選びます。optional 項目を含む category の表示集計は
-   verdict に使いません。
+   は check の inputs で行直下の evidence を選びます。見出し・アイコンは optional を含む全行を集約し、verdict に使いません。
 
 engine は identity/config、artifact acquisition、proof outcome、user receipt を independently
 admitted な discriminated state として合成し、各 check には必要な context だけを渡します。
@@ -250,7 +244,7 @@ private witness を持ち、required checks、hard-failure、development evidenc
 すべて確認した policy だけが生成できます。web はこの branch に narrow した場合だけ
 「Verified」を表示します。
 
-public resource の admission も fully-verified label eligibility を再検証します。S0、production
+fully-verified label eligibility は、browser が Cast を overlay した後の resource について再検証します（server の GET 応答は Cast が `not_run` のため、この条件を満たしません）。S0、production
 verifier success、整合する available voter evidence、全 required checks / stage の成功に加え、
 次の公開事実が必要です。
 
@@ -263,13 +257,14 @@ report、included journal、check metadata / status、step、presentation policy
 fully-verified branch 以外でも reject します。status-only success は ImageID check の成功を
 満たさないため、それだけでは Verified になりません。
 
-- required check の欠落は `missing_evidence`
+- required check の欠落は public admission で拒否する。summary では進行中・失敗を優先し、残る欠落は `missing_evidence`
 - missing と invalid の違いは説明文で表し、check 数は増やさない
-- `counted_tally_consistent`（role: `tally_consistency`）だけが失敗し、proof、inclusion、completeness、input integrity が成功した場合は `published_tally_mismatch`
+- `counted_tally_consistent` 失敗時、proof、inclusion、completeness、input integrity、Recorded の必須項目が成功し、未知の check や必須項目の欠落・未実行・進行中がなければ `published_tally_mismatch`
 
-## STH（third-party 照合）
+## STH（設定した照合先との照合）
 
-- browser 設定は `VITE_STH_SOURCES` と `VITE_STH_MIN_MATCHES`
+- browser は `VITE_STH_SOURCES` で必須性を判定し、API は `VITE_STH_MIN_MATCHES` を適用する
+- 設定した source がすべて same-origin template の場合、照合先はこの server 自身で、外部の観測を含まない。画面は check の行にその旨を表示する
 - same-origin source は exact template
   `/api/sessions/:sessionId/bulletin/sth`（optional `auditorId` query）で設定し、現在の session を
   typed path builder で解決して API 内で直接 project する
@@ -278,9 +273,8 @@ fully-verified branch 以外でも reject します。status-only success は Im
 - external response は documented canonical flat record だけを admission し、
   wrapper や `digest` / `root` / `log_id` alias を受理しない
 - source 設定時は consensus threshold を満たさない failure が Verified を block する。未設定時は optional
-- same-origin route は `{ data: { sth: { ... } }, meta }` を返す。transport failure、malformed
-  evidence、unavailable evidence は API acquisition boundary が一度だけ分類し、pure verifier には
-  admitted record と consensus result だけを渡す
+- same-origin route は `{ data: { sth: { ... } }, meta }` を返す。取得失敗・不正・不在は API が分類し、
+  pure verifier は journal、admitted records、閾値、取得エラー、source 数から consensus を計算する
 
 ## Bitmap proof（個票 explainability）
 
@@ -291,9 +285,9 @@ fully-verified branch 以外でも reject します。status-only success は Im
 - 1 slot = 1 leaf。非公開32-byte `bitmapSeed` から HMAC-SHA256 で kind / index 別 nonce を導出し、kind / index / value / nonce を葉へ拘束する。64票なら各ツリーに64葉。
 - 通常の API usage では `i` を session の user vote index に限定する。隣接 slot や任意 index の inspection route はない
 - proof source がある場合、現行 PoC の verification flow は proof を自動取得しうる。明示同意 gate はない
-- client は要求 kind / index と認証済み treeSize / root を使って leaf と auditPath を検証する。seed と他票のnonceは応答しない。
+- 検証 GET が共有 verifier で leaf / auditPath を検証する（要求 kind / index、認証済み treeSize / root）。browser は結果を使う。seed と他票の nonce は非公開。
 - endpoint は succeeded authority と保存 sidecar を読み、root、`treeSize`、bitmap length を journal と照合してから proof を生成する。不在・不一致は fail closed にする
-- `seenBitmapRoot` がある場合、`counted_my_vote_included` は `included` と `seen` を組み合わせて `presented and counted` / `presented but invalid` / `not presented to the prover` を説明する
+- `counted_my_vote_included` は `included` proof 単独で計上を確認。除外時は `seenBitmapRoot` と `seen` proof で無効・未提示を区別し、root があっても proof 不在・不正なら `unknown_excluded`
 - response は private cache として24時間 `immutable`
 
 ## Proof bundle
@@ -304,8 +298,8 @@ fully-verified branch 以外でも reject します。status-only success は Im
 - `public-input.json`
 - `election-manifest.json`
 - `close-statement.json`
-- `journal.json`
-- `receipt.json`
+- `journal.json`（async: `*-output.json` から ZIP 用に生成）
+- `receipt.json`（async: `*-receipt.json` を ZIP 用に改名）
 - `metadata.json`（sync のみ）
 - `verification.json`（protected full report）
 - `included-bitmap.json`（private exact counted bitmap）
@@ -338,14 +332,12 @@ builder も同じ manifest を直接読み、未登録 member、required member 
 duplicate/case conflict、非 canonical path を含む completed ZIP を upload 前に拒否します。
 配布時の reader admission は [Bundle/report delivery](#bundlereport-delivery) に従います。
 
-`included-bitmap.json` と `seen-bitmap.json` は canonical bitmap-proof route の private
-trusted source です。sync / async とも exact counted/presented bitmap を検証し、terminal success と
-同じ commit で sidecar として保存します。AWS callback の retry 境界は
-`public-book/src/aws/async-prover.md` を参照してください。
+sync は executor の結果、async は `included-bitmap.json`、`seen-bitmap.json` を検証し、bitmap-proof の private sidecar と terminal success を一括保存します。
+included のみ・sidecar なしでも成功し得ます。AWS callback の retry 境界は `public-book/src/aws/async-prover.md` を参照。
 
 `bundle.zip` は、公開可能なファイルを使う bundle-only audit 用です。`/verify` UI の verdict を
-再現するには、session-scoped bulletin proof、bitmap proof、設定時の third-party STH evidence
-も必要です。private artifact は ZIP の外に保ちます。公開向けの
+再現するには、session-scoped bulletin proof、bitmap proof、設定した照合先の STH evidence、
+投票者が保存した opening と cast record も必要です。private artifact は ZIP の外に保ちます。公開向けの
 audit 手順は `public-book/src/reproducibility/index.md` を参照してください。
 
 ## Bundle/report delivery

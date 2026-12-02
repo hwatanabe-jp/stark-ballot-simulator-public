@@ -919,6 +919,52 @@ describe('DynamoSessionStore', () => {
     expect(observed).toEqual(committed);
   });
 
+  it('reads the terminal record when a pending read spans both start and completion', async () => {
+    const reader = createStore(client);
+    const writer = createStore(client);
+    const { sessionId } = await writer.createSession();
+    const finalizationId = asFinalizationId('poll-across-lifecycle');
+    const queued = { finalizationId, queuedAtMs: 10, scenarioContext };
+    await writer.markFinalizationQueued(sessionId, queued);
+    client.runAfterNextGet(`FINALIZATION_CURRENT#${sessionId}`, async () => {
+      await writer.markFinalizationRunning(sessionId, { ...queued, startedAtMs: 20 });
+      client.runAfterNextGet(`FINALIZATION#${sessionId}#${finalizationId}`, async () => {
+        await finalizeSucceeded(writer, sessionId, finalizationId);
+      });
+    });
+
+    await expect(reader.getCurrentFinalizationRecord(sessionId)).resolves.toMatchObject({
+      finalizationId,
+      state: { status: 'succeeded' },
+    });
+  });
+
+  it('reports a persistence conflict when finalization revisions keep advancing between reads', async () => {
+    const reader = createStore(client);
+    const writer = createStore(client);
+    const { sessionId } = await writer.createSession();
+    const finalizationId = asFinalizationId('contended-finalization');
+    const queue = (queuedAtMs: number) =>
+      writer.markFinalizationQueued(sessionId, { finalizationId, queuedAtMs, scenarioContext });
+    await queue(0);
+
+    let reads = 0;
+    function advanceAfterGet(key: string, nextKey: string): void {
+      client.runAfterNextGet(key, async () => {
+        reads += 1;
+        if (reads > 16) throw new Error('Finalization read exceeded the test guard');
+        await queue(reads);
+        advanceAfterGet(nextKey, key);
+      });
+    }
+    advanceAfterGet(`FINALIZATION_CURRENT#${sessionId}`, `FINALIZATION#${sessionId}#${finalizationId}`);
+
+    await expect(reader.getCurrentFinalizationRecord(sessionId)).rejects.toMatchObject({
+      message: 'Failed to load current finalization record',
+      cause: { name: 'ConditionalTransactionConflict' },
+    });
+  });
+
   it.each(['pointer', 'record'])('fails closed when the %s stays a revision ahead', async (ahead) => {
     const store = createStore(client);
     const { sessionId } = await store.createSession();

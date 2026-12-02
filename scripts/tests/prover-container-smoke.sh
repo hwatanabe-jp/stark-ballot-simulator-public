@@ -189,8 +189,28 @@ if [[ "$success_status" != 0 ]]; then
   probe_failed=1
 fi
 expected_warning='[WARN] No output artifacts detected'
-check_count "successful stub no-artifact warning" 1 "$expected_warning" "$success_output"
-check_count "successful stub warnings" 1 '[WARN]' "$success_output"
+if ! python3 -c '
+import json
+import re
+import sys
+
+warnings = 0
+for raw in sys.stdin.read().splitlines():
+    line = re.sub(r"^\[\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}\] ", "", raw)
+    if line == sys.argv[1]:
+        warnings += 1
+    elif not line.startswith("[INFO] "):
+        try:
+            record = json.loads(line)
+        except ValueError:
+            sys.exit(1)
+        if not isinstance(record, dict) or record.get("level") != "info":
+            sys.exit(1)
+sys.exit(warnings != 1)
+' "$expected_warning" <<< "$success_output"; then
+  fail "successful stub diagnostics: expected informational output and exactly one '$expected_warning'"
+  probe_failed=1
+fi
 if (( probe_failed )); then
   printf 'Successful stub output (exit %s):\n%s\n' "$success_status" "${success_output:-<empty>}" | excerpt 15 >&2
 else

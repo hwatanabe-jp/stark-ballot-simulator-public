@@ -25,7 +25,7 @@ describe('source analysis', () => {
     const names: string[] = [];
     const source = parseSource(
       'example.ts',
-      'import { value, source as alias } from "package"; const object = { value };',
+      'import { value, source as alias } from "package"; const object = { value }; const { field = fallback } = object;',
     );
     function visit(node: import('oxc-parser').Node): void {
       if (node.type === 'Identifier') names.push(nodeText(node));
@@ -37,13 +37,13 @@ describe('source analysis', () => {
     if (!specifier) throw new Error('Expected an import binding.');
     expect(nodeText(specifier.local)).toBe('value');
     visit(source);
-    expect(names).toEqual(['value', 'source', 'alias', 'object', 'value']);
+    expect(names).toEqual(['value', 'source', 'alias', 'object', 'value', 'field', 'fallback', 'object']);
   });
   it('rejects invalid syntax instead of admitting a partial tree', () => {
-    expect(() => parseSource('invalid.ts', 'const broken-name = 1;')).toThrow('Cannot parse invalid.ts');
-    expect(() => moduleSpecifiers('import "valid"; const broken-name = 1;', 'invalid.ts')).toThrow(
-      'Cannot parse invalid.ts',
-    );
+    for (const invalid of ['const broken-name = 1;', 'const pattern = /(/;']) {
+      expect(() => parseSource('invalid.ts', invalid)).toThrow('Cannot parse invalid.ts');
+      expect(() => moduleSpecifiers(`import "valid"; ${invalid}`, 'invalid.ts')).toThrow('Cannot parse invalid.ts');
+    }
   });
   it('keeps source context scoped to its indexed tree', () => {
     const first = parseSource('first.ts', 'const value = "first";');
@@ -59,8 +59,17 @@ describe('source analysis', () => {
   });
   it('extracts imports from JSDoc types without treating examples or ordinary comments as dependencies', () => {
     const source =
-      '/** @type {{ nested: import("actual").Type, example: "import(\\\"fake\\\")" }} */\nconst value = {};\n/* @type {import("ignored")} */';
-    expect(moduleSpecifiers(source, 'example.js')).toEqual(['actual']);
+      '/** @type {{ nested: import("actual").Type, example: "import(\\"fake\\")" }} */\nconst value = {};\n/* @type {import("ignored")} */';
+    const example = `/** @example
+ * const tag = '@type {import("example").Type}';
+ * \`\`\`ts
+ * @decorator
+ * class Demo { tag = '@type {import("illustrative").Type}'; }
+ * \`\`\`
+ * The tag '@type {import("after-fence").Type}' is illustrative too.
+ * @param {'@example'} tag - See @example for usage. @returns {import("result").Type}
+ */`;
+    expect(moduleSpecifiers(example + '\n' + source, 'example.js')).toEqual(['result', 'actual']);
   });
   it('extracts JSDoc return predicates and multiline nested types', () => {
     const source =

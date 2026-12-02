@@ -9,7 +9,7 @@ output "foundation_state_backend_key" {
 }
 
 output "runtime_reference_names" {
-  description = "Non-secret target runtime reference names created or reserved by foundation."
+  description = "Target parameter names for owner-managed secrets and Foundation configuration."
   value       = local.runtime_reference_names
 }
 

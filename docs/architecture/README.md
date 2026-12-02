@@ -40,8 +40,8 @@ develop resources; develop-only components are labeled explicitly.
   both exported images.
 - Use AWS service icons to make resource types recognizable, with consistent icon,
   label, line, and legend styles across the two pages.
-- Preserve the landscape topology, standalone service icons, AWS Cloud and VPC
-  boundaries, and connected resource groups when updating either page.
+- Keep both pages in landscape with standalone icons, connected groups and an AWS Cloud boundary.
+  Keep the Prover VPC boundary on the runtime page.
 - Leave clear space between text, icons, connectors, and group headings. Align
   connection points so straight connectors stay straight; remove small unnecessary
   steps and bends. Use line jumps only to distinguish crossings from connections.

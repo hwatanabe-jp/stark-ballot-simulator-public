@@ -37,4 +37,4 @@
   [logging](./runbooks/logging.md) and [security incidents](./runbooks/security.md).
 - **Review project direction and provenance.** See the [roadmap](./roadmap.md), [third-party notices](../THIRD_PARTY_NOTICES.md)
   and [dependency license metadata](./licenses/). The [published snapshot notes](https://github.com/hwatanabe-jp/stark-ballot-simulator-public/blob/main/docs/PUBLIC_REPOSITORY.md)
-  record the source revision and the documentation included in that release.
+  record the source commit. Browse the snapshot tree for individual files.

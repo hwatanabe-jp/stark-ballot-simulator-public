@@ -13,7 +13,7 @@ import { omitUndefinedProperties } from '@stark-ballot/validation/definedPropert
 interface BitmapVerificationOptions {
   /** Proof materials admitted by the runtime boundary. */
   proof: BitmapProofResponse;
-  /** Receipt-authenticated logical bitmap length used to bind proof shape. */
+  /** Expected bitmap length supplied by the caller to check the proof shape. */
   treeSize: AuthenticatedBitmapTreeSize;
 }
 
@@ -66,7 +66,7 @@ export function verifyBitmapProof(
  * Verify whether a vote was counted from admitted bitmap proof material
  *
  * @param myIndex - My vote index (bulletin index)
- * @param includedBitmapRoot - The bitmap root from the zkVM receipt
+ * @param includedBitmapRoot - Expected counted bitmap root supplied by the caller
  * @param options - Verification options
  * @returns Extended verification result with privacy warning
  */

@@ -9,7 +9,6 @@ import { extractZipFromBuffer, listZipEntryNamesFromBuffer } from '@stark-ballot
 import { resolvePublicBundlePolicy } from '@stark-ballot/verification/public-bundle-manifest';
 import { parseVerifierServiceProtocol } from '@stark-ballot/verification/verifier-service-report';
 import { currentZkvmJournalSchema } from '@stark-ballot/api-contract/schemas/verification';
-import { parseHostZkVMOutput } from '@stark-ballot/zkvm-contract/zkvm/host-io';
 import { CURRENT_METHOD_VERSION } from '@stark-ballot/zkvm-contract/zkvm/types';
 import {
   buildCloseStatement,
@@ -38,38 +37,14 @@ async function check<T>(failure: string, action: () => T | Promise<T>): Promise<
   }
 }
 
-function runProcess(command: string, args: string[]) {
-  const result = spawnSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+function runProcess(command: string, args: string[], input: string) {
+  const result = spawnSync(command, args, { encoding: 'utf8', input });
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
   if (result.error) throw result.error;
   if (result.status === null) throw new Error(`Audit process terminated: ${result.signal}`);
   return result;
 }
-
-const proofProjection = (
-  journal: ReturnType<typeof parseHostZkVMOutput> | ReturnType<typeof currentZkvmJournalSchema.parse>,
-) => ({
-  electionId: journal.electionId.toLowerCase(),
-  electionConfigHash: normalizeHex(journal.electionConfigHash),
-  bulletinRoot: normalizeHex(journal.bulletinRoot),
-  treeSize: journal.treeSize,
-  totalExpected: journal.totalExpected,
-  sthDigest: normalizeHex(journal.sthDigest),
-  verifiedTally: journal.verifiedTally,
-  totalVotes: journal.totalVotes,
-  validVotes: journal.validVotes,
-  invalidVotes: journal.invalidVotes,
-  seenIndicesCount: journal.seenIndicesCount,
-  missingSlots: journal.missingSlots,
-  invalidPresentedSlots: journal.invalidPresentedSlots,
-  rejectedRecords: journal.rejectedRecords,
-  seenBitmapRoot: normalizeHex(journal.seenBitmapRoot),
-  includedBitmapRoot: normalizeHex(journal.includedBitmapRoot),
-  excludedSlots: journal.excludedSlots,
-  inputCommitment: normalizeHex(journal.inputCommitment),
-  methodVersion: journal.methodVersion,
-});
 
 type AuditJournal = ReturnType<typeof currentZkvmJournalSchema.parse>;
 
@@ -123,17 +98,31 @@ function resolveExpectedImageId(repoRoot: string, destination: string, rawJourna
   return expectedImageId;
 }
 
-function verifyReceipt(verifier: string, auditRoot: string, bundlePath: string, expectedImageId: string): void {
+function verifyReceipt(
+  verifier: string,
+  auditRoot: string,
+  bundlePath: string,
+  expectedImageId: string,
+  journal: AuditJournal,
+): string[] | 'decode_failed' {
   const reportPath = path.join(auditRoot, 'verification.json');
-  const verification = runProcess(verifier, [
-    'verify',
-    '--bundle',
-    bundlePath,
-    '--image-id',
-    expectedImageId,
-    '--output',
-    reportPath,
-  ]);
+  const verification = runProcess(
+    verifier,
+    [
+      'verify',
+      '--bundle',
+      bundlePath,
+      '--image-id',
+      expectedImageId,
+      '--output',
+      reportPath,
+      '--expected-journal',
+      '-',
+      '--journal-output',
+      path.join(auditRoot, 'receipt-journal-host.json'),
+    ],
+    JSON.stringify(journal),
+  );
   const result = parseVerifierServiceProtocol(verification.status, readJson(reportPath));
   if (
     result.wireReport.expected_image_id !== expectedImageId ||
@@ -141,22 +130,17 @@ function verifyReceipt(verifier: string, auditRoot: string, bundlePath: string, 
   )
     throw new Error('Verifier report does not match this invocation');
   console.log(JSON.stringify({ exit_code: result.exitCode, ...result.wireReport }, null, 2));
-  if (result.status !== 'success') throw new Error('Receipt verification did not succeed');
-}
-
-function compareJournal(receiptJournalPath: string, rawJournal: unknown): AuditJournal {
-  const receiptJournal = parseHostZkVMOutput(readJson(receiptJournalPath));
-  const bundleJournal = currentZkvmJournalSchema.parse(rawJournal);
-  const receiptProjection = proofProjection(receiptJournal);
-  const bundleEntries = Object.entries(proofProjection(bundleJournal));
-  const mismatches = Object.entries(receiptProjection)
-    .filter(
-      ([field, value]) => JSON.stringify(value) !== JSON.stringify(bundleEntries.find(([key]) => key === field)?.[1]),
-    )
-    .map(([field]) => field);
-  console.log(JSON.stringify({ receipt_journal_matches: mismatches.length === 0, mismatches }, null, 2));
-  if (mismatches.length) throw new Error('Receipt journal differs from the bundle');
-  return bundleJournal;
+  if (result.status === 'success') return [];
+  if (result.status === 'failed' && !result.wireReport.dev_mode_receipt) {
+    const errors = result.wireReport.errors;
+    if (errors.every((error) => error.startsWith('Receipt journal mismatch: '))) {
+      return errors.map((error) => error.slice('Receipt journal mismatch: '.length));
+    }
+    if (errors.some((error) => error.startsWith('failed to decode the RISC Zero receipt journal:'))) {
+      return 'decode_failed';
+    }
+  }
+  throw new Error('Receipt verification did not succeed');
 }
 
 function checkIntegrity(journal: AuditJournal): void {
@@ -302,28 +286,23 @@ async function main(): Promise<void> {
   console.log('2/6: resolve the expected Image ID');
   const rawJournal = readJson(path.join(destination, 'journal.json'));
   const expectedImageId = resolveExpectedImageId(repoRoot, destination, rawJournal);
-  console.log('3/6: verify the STARK receipt');
-  await check('receipt verification failed; stop the audit', () =>
-    verifyReceipt(verifier, auditRoot, bundlePath, expectedImageId),
+  console.log('3/6: verify the RISC Zero receipt');
+  const journal = await check('receipt journal comparison failed; stop the audit', () =>
+    currentZkvmJournalSchema.parse(rawJournal),
+  );
+  const mismatches = await check('receipt verification failed; stop the audit', () =>
+    verifyReceipt(verifier, auditRoot, bundlePath, expectedImageId, journal),
   );
   console.log('4/6: compare the authenticated journal');
-  const receiptJournalPath = path.join(auditRoot, 'receipt-journal-host.json');
-  await check('receipt journal decoding failed; stop the audit', () => {
-    const result = runProcess(verifier, [
-      'decode-journal',
-      '--bundle',
-      bundlePath,
-      '--image-id',
-      expectedImageId,
-      '--output',
-      receiptJournalPath,
-      '--quiet',
-    ]);
-    if (result.status !== 0) throw new Error('Receipt journal decoding did not succeed');
-  });
-  const journal = await check('receipt journal comparison failed; stop the audit', () =>
-    compareJournal(receiptJournalPath, rawJournal),
-  );
+  if (mismatches === 'decode_failed') {
+    console.log('receipt journal decoding failed; stop the audit');
+    throw new Error('Receipt journal decoding did not succeed');
+  }
+  console.log(JSON.stringify({ receipt_journal_matches: mismatches.length === 0, mismatches }, null, 2));
+  if (mismatches.length) {
+    console.log('receipt journal comparison failed; stop the audit');
+    throw new Error('Receipt journal differs from the bundle');
+  }
   console.log('exit_code=0');
   checkIntegrity(journal);
   console.log('5/6: check public election artifacts');

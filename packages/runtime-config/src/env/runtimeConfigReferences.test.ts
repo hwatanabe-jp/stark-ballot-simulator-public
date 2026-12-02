@@ -224,6 +224,17 @@ describe('runtimeConfigReferences', () => {
     ).toThrow(EXPECTED_SESSION_TTL_REF_MESSAGE);
   });
 
+  it('rejects a Secrets Manager ARN for a runtime parameter', () => {
+    const { expectedAccountId, expectedRegion } = DEVELOP_ARN_REFERENCE_AUTHORITY;
+    const reference = `arn:aws:secretsmanager:${expectedRegion}:${expectedAccountId}:secret:${SESSION_SECRET_REF}-Aa00Bb`;
+    const resolve = vi.fn();
+    setRuntimeConfigReferenceResolver({ resolve }, DEVELOP_ARN_REFERENCE_AUTHORITY);
+    expect(() => resolveRuntimeConfigReference({ name: 'SESSION_CAPABILITY_SECRET', reference })).toThrow(
+      'SSM parameter path or ARN',
+    );
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
   it('rejects correct-account ARN references with the wrong secret path before invoking the resolver', () => {
     vi.stubEnv('AWS_ACCOUNT_ID', '123456789012');
     vi.stubEnv('AWS_REGION', 'ap-northeast-1');
@@ -239,8 +250,7 @@ describe('runtimeConfigReferences', () => {
     expect(() =>
       resolveRuntimeConfigReference({
         name: 'VOTE_SECRET_ENCRYPTION_KEY',
-        reference:
-          'arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:/stark-ballot-simulator/stark-dev/develop/app/config/vote-secret-encryption-key-a1B2c3',
+        reference: `arn:aws:ssm:${DEVELOP_ARN_REFERENCE_AUTHORITY.expectedRegion}:${DEVELOP_ARN_REFERENCE_AUTHORITY.expectedAccountId}:parameter/stark-ballot-simulator/stark-dev/develop/app/config/vote-secret-encryption-key`,
       }),
     ).toThrow(EXPECTED_VOTE_SECRET_REF_MESSAGE);
   });

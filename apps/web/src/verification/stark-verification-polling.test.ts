@@ -196,14 +196,18 @@ describe('stark-verification-polling', () => {
     });
   });
 
-  it('publishes unavailable data as a terminal fail-closed snapshot', async () => {
+  it.each([
+    [404, 'VERIFICATION_NOT_FOUND', 'unavailable'],
+    [500, 'INVALID_FINALIZATION_ARTIFACT', 'corrupt'],
+  ] as const)('publishes %s %s as one terminal %s snapshot', async (status, code, availability) => {
     mockApiFetch.mockResolvedValue(
-      response({
-        availability: 'unavailable',
-        finalizationId: 'finalization-1',
-        reason: 'finalization_not_current',
-        message: 'Unsupported artifact',
-      }),
+      new Response(
+        JSON.stringify({
+          error: { code, message: 'Verification read failed' },
+          meta: { requestId: 'read-request' },
+        }),
+        { status },
+      ),
     );
 
     startStarkVerificationPolling({
@@ -217,7 +221,7 @@ describe('stark-verification-polling', () => {
     expect(mockApiFetch).toHaveBeenCalledOnce();
     expect(getStarkVerificationSnapshot()).toMatchObject({
       status: 'failed',
-      payload: { availability: 'unavailable' },
+      payload: { availability },
     });
   });
 

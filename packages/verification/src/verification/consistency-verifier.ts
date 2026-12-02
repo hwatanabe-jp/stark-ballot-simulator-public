@@ -1,8 +1,8 @@
 /**
- * Consistency proof verification module for client-side validation
+ * The verification API checks consistency between the cast and final bulletin-board roots.
  *
- * This module implements RFC 6962 consistency proof verification to ensure
- * the append-only property of the bulletin board and prevent split-view attacks.
+ * The proof uses the bulletin board's tagged leaves and consistency proof encoding.
+ * A valid proof establishes an append-only extension between the two supplied roots.
  *
  * Consistency proof must pass before showing "Verified" status.
  */
@@ -41,7 +41,7 @@ interface ConsistencyProofExpectation {
  * 3. Detects potential split-view attacks
  *
  * @param proof - Strictly admitted consistency proof materials
- * @param expectation - Receipt/journal-authenticated tree sizes and roots
+ * @param expectation - Expected sizes and roots from the stored cast evidence and finalization
  * @returns Verification result with error details if failed
  */
 export function verifyConsistencyProof(

@@ -16,7 +16,6 @@ import {
   VerificationResourceResponseSchema,
   VerificationRunResponseSchema,
   type AvailableVerificationResource,
-  type VerificationResource,
 } from '@stark-ballot/api-contract/schemas/verification';
 import {
   CLITestHelpers,
@@ -40,6 +39,7 @@ import {
   overlayLocalCastChecks,
 } from '@stark-ballot/verification/local-cast-checks';
 import { deriveVerificationPresentationPolicy } from '@stark-ballot/verification/presentation-policy';
+import { applyRecordedCastChecks } from '@stark-ballot/verification/recorded-cast-checks';
 import { parseVerifierServiceWireReport } from '@stark-ballot/verification/verifier-service-report';
 import imageIdMappingJson from '../../public/imageId-mapping.json';
 import { resolveRuntimeProfile } from '@stark-ballot/runtime-config/env/runtimeProfile';
@@ -262,7 +262,7 @@ function mergeLocallyVerifiedCastChecks(
   if (!overlaid) {
     throw new SmokeCheckError('Fresh verifier result has an incomplete or duplicate verification check inventory.');
   }
-  return overlaid;
+  return applyRecordedCastChecks(overlaid, localVote, receipt).checks;
 }
 
 function requireScenarioCount(
@@ -562,8 +562,8 @@ async function readJsonValue(response: Response, label: string): Promise<unknown
   return payload;
 }
 
-function requireAvailableVerificationResource(
-  resource: VerificationResource,
+function requireCompleteVerificationResource(
+  resource: AvailableVerificationResource,
   expectedFinalizationId: string,
   label: string,
 ): CompleteAvailableVerificationResource {
@@ -571,9 +571,6 @@ function requireAvailableVerificationResource(
     throw new SmokeCheckError(
       `${label} finalizationId mismatch: expected ${expectedFinalizationId}, received ${resource.finalizationId}.`,
     );
-  }
-  if (resource.availability !== 'available') {
-    throw new SmokeCheckError(`${label} returned fail-closed verification availability ${resource.availability}.`);
   }
   if (resource.journal.representation !== 'included') {
     throw new SmokeCheckError(`${label} omitted the requested verification journal representation.`);
@@ -638,16 +635,7 @@ function projectAcceptedVerificationData(
     })),
     verificationChecks,
     journal,
-    voteReceipt: {
-      voteId: voterEvidence.voteReceipt.voteId,
-      commitment: voterEvidence.voteReceipt.commitment,
-      bulletinIndex: voterEvidence.voteReceipt.bulletinIndex,
-      bulletinRootAtCast: voterEvidence.voteReceipt.bulletinRootAtCast,
-      timestamp: voterEvidence.voteReceipt.castAtMs,
-      ...(voterEvidence.voteReceipt.inputCommitment
-        ? { inputCommitment: voterEvidence.voteReceipt.inputCommitment }
-        : {}),
-    },
+    voteReceipt: voterEvidence.voteReceipt,
     userVote: {
       commitment: voterEvidence.userVote.commitment,
       voteId: voterEvidence.userVote.voteId,
@@ -983,8 +971,9 @@ export async function runVerificationAcceptance(
     ...limit,
     operation: async () => {
       const response = await fetch(pollUrl, { method: 'GET', headers: options.authHeaders, redirect: 'manual' });
-      if (!response.ok) {
-        throw new SmokeCheckError(`GET ${pollPath} polling returned HTTP ${response.status}.`);
+      if (response.status !== 200) {
+        const code = describeApiErrorCode(await parseErrorCode(response));
+        throw new SmokeCheckError(`Verification read returned HTTP ${response.status} (code ${code}).`);
       }
       const payload = await readJsonValue(response, `GET ${pollPath} polling`);
       const parsedResource = VerificationResourceResponseSchema.safeParse(payload);
@@ -993,7 +982,7 @@ export async function runVerificationAcceptance(
           `GET ${pollPath} polling returned an invalid response: ${describeResponseSchemaIssue(parsedResource.error.issues[0])}.`,
         );
       }
-      const resource = requireAvailableVerificationResource(
+      const resource = requireCompleteVerificationResource(
         parsedResource.data.data,
         options.finalizationId,
         `GET ${pollPath} polling`,

@@ -276,7 +276,7 @@ describe('useVerificationData', () => {
           delayed.resolve({
             availability: 'unavailable',
             finalizationId: 'finalization-1',
-            reason: 'finalization_not_current',
+            responseStatus: 404,
             message: 'Unavailable',
           });
       });
@@ -291,11 +291,15 @@ describe('useVerificationData', () => {
     },
   );
 
-  it('fails closed and clears finalized projection for unavailable data', async () => {
+  it.each([
+    ['unavailable', 404],
+    ['corrupt', 500],
+    ['corrupt', 200],
+  ] as const)('clears finalized projection for %s after HTTP %s', async (availability, responseStatus) => {
     mockGetVerification.mockResolvedValue({
-      availability: 'unavailable',
+      availability,
       finalizationId: 'finalization-1',
-      reason: 'finalization_not_current',
+      responseStatus,
       message: 'Unsupported artifact',
     });
     const sessionIdentityRef = identityRef();

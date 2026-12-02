@@ -33,7 +33,7 @@ describe('public scenario projection', () => {
     ).toBe(false);
   });
 
-  it('binds scenario-five presentation to the exclusion-adjusted proof tally', () => {
+  it('binds S5 presentation to exactly one excluded vote and its proof tally', () => {
     const baseline = {
       scenarioId: 'S5',
       tamperDetected: true,
@@ -49,6 +49,14 @@ describe('public scenario projection', () => {
     } as const;
 
     expect(hasCoherentPublicTamperScenarioProjection(baseline)).toBe(true);
+    expect(
+      hasCoherentPublicTamperScenarioProjection({
+        ...baseline,
+        tamperedCount: 2,
+        proof: { ...baseline.proof, excludedSlots: 2 },
+        tamperSummary: { ...baseline.tamperSummary, ignoredVotes: 2 },
+      }),
+    ).toBe(false);
     expect(
       hasCoherentPublicTamperScenarioProjection({
         ...baseline,

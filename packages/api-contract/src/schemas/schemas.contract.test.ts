@@ -154,16 +154,6 @@ const finalizationTimeoutFixture = {
   },
   meta: RESPONSE_META,
 };
-const verifyFailClosedFixture = {
-  data: {
-    availability: 'unavailable' as const,
-    finalizationId: 'mock-verification-001',
-    message: 'Requested finalization is not the current finalized authority',
-    reason: 'finalization_not_current' as const,
-  },
-  meta: RESPONSE_META,
-};
-
 const CONTRACT_FIXTURES: ContractFixture[] = [
   { name: 'session', schemaName: 'SessionResponseSchema', schema: SessionResponseSchema, fixture: sessionFixture },
   { name: 'vote', schemaName: 'VoteResponseSchema', schema: VoteResponseSchema, fixture: voteFixture },
@@ -239,12 +229,6 @@ const CONTRACT_FIXTURES: ContractFixture[] = [
     schemaName: 'VerificationResourceResponseSchema',
     schema: VerificationResourceResponseSchema,
     fixture: verifyS5Fixture,
-  },
-  {
-    name: 'verification-fail-closed',
-    schemaName: 'VerificationResourceResponseSchema',
-    schema: VerificationResourceResponseSchema,
-    fixture: verifyFailClosedFixture,
   },
   {
     name: 'verification-observation',
@@ -411,15 +395,7 @@ const SCHEMA_CASES: SchemaCase[] = [
   {
     name: 'VerificationResourceResponse',
     schema: VerificationResourceResponseSchema,
-    fixtures: [
-      verifyS0Fixture,
-      verifyS1Fixture,
-      verifyS2Fixture,
-      verifyS3Fixture,
-      verifyS4Fixture,
-      verifyS5Fixture,
-      verifyFailClosedFixture,
-    ],
+    fixtures: [verifyS0Fixture, verifyS1Fixture, verifyS2Fixture, verifyS3Fixture, verifyS4Fixture, verifyS5Fixture],
   },
   {
     name: 'VerificationObservationResponse',
@@ -1200,15 +1176,12 @@ describe('api response schemas', () => {
     ['S2', verifyS2Fixture, true, 0, 0, 'missing_evidence', false],
     ['S3', verifyS3Fixture, true, 1, 1, 'votes_excluded_unknown', false],
     ['S4', verifyS4Fixture, true, 0, 0, 'missing_evidence', false],
-    ['S5', verifyS5Fixture, true, 4, 4, 'votes_excluded_unknown', false],
+    ['S5', verifyS5Fixture, true, 1, 1, 'votes_excluded_unknown', false],
   ] as const)(
     'validates grouped %s verification fixture without changing its fail-closed outcome',
     (scenarioId, fixture, tamperDetected, missingSlots, excludedSlots, summaryStatus, publishedTallyMismatch) => {
       const response = VerificationResourceResponseSchema.parse(fixture);
       expect(response.data.availability).toBe('available');
-      if (response.data.availability !== 'available') {
-        throw new Error(`Expected ${scenarioId} verification fixture to be available`);
-      }
 
       expect(response.data.presentation).toMatchObject({
         scenarioId,
@@ -1275,20 +1248,6 @@ describe('api response schemas', () => {
         status: 'not_run',
         noteKey: strictDefined(PUBLIC_VERIFICATION_CHECK_NOTE_KEY_VALUES[0], 'verification check note key'),
         debugShape: true,
-      }).success,
-    ).toBe(false);
-  });
-
-  it('validates the unavailable verification resource without success-shaped fields', () => {
-    expect(VerificationResourceResponseSchema.safeParse(verifyFailClosedFixture).success).toBe(true);
-    expect(VerificationResourceResponseSchema.safeParse({ data: verifyFailClosedFixture }).success).toBe(false);
-    expect(
-      VerificationResourceResponseSchema.safeParse({
-        ...verifyFailClosedFixture,
-        data: {
-          ...verifyFailClosedFixture.data,
-          reason: 'invalid_artifact',
-        },
       }).success,
     ).toBe(false);
   });

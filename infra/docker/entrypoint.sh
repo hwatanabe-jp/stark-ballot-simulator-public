@@ -13,8 +13,7 @@ OUTPUT_S3_BUCKET="${OUTPUT_S3_BUCKET:-}"
 OUTPUT_S3_PREFIX="${OUTPUT_S3_PREFIX:-}"
 AWS_ACCOUNT_ID="${AWS_ACCOUNT_ID:-}"
 PUBLIC_BUNDLE_MANIFEST_PATH="${PUBLIC_BUNDLE_MANIFEST_PATH:-/opt/zkvm/share/public-bundle-manifest.json}"
-PROVER_SUMMARY_ACTIVE=0
-PROVER_START_MS=0
+PROVER_START_MS=""
 PROVER_RESULT="error"
 PROVER_CATEGORY="unknown"
 PROVER_HOST_WRAPPER_PID=""
@@ -41,7 +40,7 @@ validate_prover_observability() {
      [[ ! "${FINALIZATION_ID:-}" =~ ^[A-Za-z0-9_-]{1,128}$ ]] ||
      [[ -z "${LOG_IP_HASH_SALT:-}" ]] ||
      [[ "${LOG_IP_HASH_SALT:-}" == "stark-ballot-log-salt" ]]; then
-    printf '%s\n' '{"level":"error","event":"config_invalid","message":"Prover observability configuration is invalid"}' >&2
+    (printf '%s\n' '{"level":"error","event":"config_invalid","message":"Prover observability configuration is invalid"}' >&2) || true
     return 1
   fi
 }
@@ -51,7 +50,7 @@ hash_output_key_prefix() {
     return 0
   fi
   local digest
-  digest="$(printf '%s|key|%s' "$LOG_IP_HASH_SALT" "$(normalize_prefix "$OUTPUT_S3_PREFIX")" | sha256sum)"
+  digest="$(printf '%s|key|%s' "$LOG_IP_HASH_SALT" "$(normalize_prefix "$OUTPUT_S3_PREFIX")" | sha256sum)" || return 1
   printf 'key_%s' "${digest:0:12}"
 }
 
@@ -71,7 +70,7 @@ emit_prover_summary() {
   [[ "$duration_ms" =~ ^[0-9]+$ ]] || return 1
 
   local key_prefix
-  key_prefix="$(hash_output_key_prefix)"
+  key_prefix="$(hash_output_key_prefix)" || return 1
   jq -cn \
     --arg ts "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" \
     --arg env "${RUNTIME_DEPLOYMENT_ENV:-unknown}" \
@@ -102,10 +101,11 @@ log() {
       --arg finalization_id "$FINALIZATION_ID" \
       --arg message "$message" \
       '{ts:$ts,level:$level,service:"prover",env:$env,deployment_id:$deployment_id,app_source_sha:$app_source_sha,deploy_mode:$deploy_mode,event:"prover_log",message:$message,finalization_id:$finalization_id}' >&"$PROVER_LOG_FD" ||
-      printf '%s\n' '{"level":"error","event":"log_sanitization_failed","message":"Log payload discarded"}' >&"$PROVER_LOG_FD"
+      (printf '%s\n' '{"level":"error","event":"log_sanitization_failed","message":"Log payload discarded"}' >&"$PROVER_LOG_FD") || true
     return
   fi
-  printf '[%(%Y-%m-%dT%H:%M:%S%z)T] [%s] %s\n' -1 "$level" "$message"
+  # A closed log pipe can deliver SIGPIPE to a shell builtin.
+  (printf '[%(%Y-%m-%dT%H:%M:%S%z)T] [%s] %s\n' -1 "$level" "$message") || true
 }
 
 fatal() {
@@ -836,9 +836,8 @@ finish_prover_execution() {
     write_failure_marker "$PROVER_CATEGORY" || true
     upload_failure_marker_best_effort
   fi
-  if [[ "$PROVER_SUMMARY_ACTIVE" == "1" ]]; then
-    local finished_ms duration_ms
-    finished_ms="$(epoch_millis)"
+  local finished_ms duration_ms
+  if [[ "$PROVER_START_MS" =~ ^[0-9]+$ ]] && finished_ms="$(epoch_millis)" && [[ "$finished_ms" =~ ^[0-9]+$ ]]; then
     duration_ms=$(( finished_ms - PROVER_START_MS ))
     if (( duration_ms < 0 )); then
       duration_ms=0
@@ -892,7 +891,6 @@ admit_prover_start() {
 
 main() {
   admit_prover_start
-  PROVER_SUMMARY_ACTIVE=1
   PROVER_RESULT="error"
   PROVER_CATEGORY="configuration"
   PROVER_HOST_WRAPPER_PID=""
@@ -901,9 +899,9 @@ main() {
   PROVER_SIGNAL_HANDLING_ACTIVE=1
   trap finish_prover_execution EXIT
   install_prover_signal_traps
-  PROVER_START_MS="$(epoch_millis)"
+  PROVER_START_MS="$(epoch_millis)" || PROVER_START_MS=""
   validate_prover_observability
-  emit_prover_summary start started none 0
+  emit_prover_summary start started none 0 || true
 
   validate_production_proof_mode
   ensure_host_binary
@@ -946,7 +944,7 @@ if [[ "${ENTRYPOINT_SKIP_MAIN:-}" != "1" ]]; then
   if is_target_runtime_profile; then
     # Only JSON produced by log and emit_prover_summary reaches Lambda. Tools
     # may write private object names, file paths or payloads on either stream.
-    exec 3>&1 >/dev/null 2>&1
+    exec 3>&1 >/dev/null 2>&1 || exec 3>/dev/null >/dev/null 2>&1
     PROVER_LOG_FD=3
   fi
   main "$@"

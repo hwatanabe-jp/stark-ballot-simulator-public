@@ -14,6 +14,8 @@ const REDACTED = '[REDACTED]';
 const OMIT_VALUE = Symbol('omit-log-value');
 
 const EXACT_DENIED_KEYS = new Set([
+  'bucket',
+  'bucketname',
   'cfconnectingip',
   'cfturnstileresponse',
   'choice',
@@ -27,10 +29,12 @@ const EXACT_DENIED_KEYS = new Set([
   'decodedpayload',
   'forwarded',
   'functionerrorpayload',
+  'inputs3bucket',
   'ip',
   'key',
   'originip',
   'originipaddress',
+  'outputs3bucket',
   'payload',
   'rand',
   'rawbody',
@@ -44,6 +48,10 @@ const EXACT_DENIED_KEYS = new Set([
   'requestpayload',
   'responsebody',
   'responsepayload',
+  's3.bucket',
+  's3bucket',
+  's3bucketname',
+  's3proofbucket',
   'session',
   'sessionid',
   'sid',

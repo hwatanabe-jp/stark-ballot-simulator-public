@@ -31,7 +31,6 @@ import type { VerificationCheck } from '@stark-ballot/verification/checks';
 import { resolveNodeSthPublicRuntimeConfig } from '@stark-ballot/runtime-config/env/nodeSthPublicRuntimeConfig';
 import { sanitizeVerificationReportForPublicResponse } from '@stark-ballot/verification/public-result';
 import type { SupportedPublicInputArtifact } from '@stark-ballot/verification/public-input';
-import { buildVerificationReadFailureResponse } from '../utils/verificationReadFailureResponse';
 import { projectFinalizationResultForPublicResponse } from '../utils/finalizationResultProjection';
 import { resolveSthVerificationFromProviders } from '../adapters/sthProvider';
 import { omitUndefinedProperties } from '@stark-ballot/validation/definedProperties';
@@ -235,10 +234,39 @@ export async function getVerifyHandler({
       }),
     );
     if (preparedRead.availability !== 'available') {
-      return admitRouteErrorResponse(
-        verificationRoute,
-        buildVerificationReadFailureResponse(requestedFinalizationId, preparedRead),
-      );
+      const level = preparedRead.availability === 'corrupt' ? 'error' : 'warn';
+      logger[level]('verification read failed', {
+        event: 'verification_read_failed',
+        availability: preparedRead.availability,
+        reason: preparedRead.reason,
+        session_id_hash: hashSessionIdForLogging(sessionId),
+        ...(requestedFinalizationId.length <= 128 && String(requestedFinalizationId) !== sessionId
+          ? { finalization_id: requestedFinalizationId }
+          : {}),
+      });
+      const init = { headers: { 'Cache-Control': 'no-store' } };
+      const { reason } = preparedRead;
+      switch (reason) {
+        case 'invalid_artifact':
+        case 'incomplete_session_authority':
+        case 'session_identity_mismatch':
+        case 'voter_evidence_mismatch':
+          return respondWithRouteError(
+            verificationRoute,
+            { code: ErrorCode.INVALID_FINALIZATION_ARTIFACT, status: 500 },
+            init,
+          );
+        case 'finalization_not_current':
+          return respondWithRouteError(
+            verificationRoute,
+            { code: ErrorCode.VERIFICATION_NOT_FOUND, status: 404 },
+            init,
+          );
+        case 'user_vote_unavailable':
+          return respondWithRouteError(verificationRoute, { code: ErrorCode.USER_NOT_VOTED, status: 400 }, init);
+        default:
+          throw new Error(`Unhandled verification read failure: ${reason satisfies never}`);
+      }
     }
     const finalizationResult = session.finalization.finalizationResult;
     const [verificationRecord, deliveryMetadata, persistedBitmapData] = await Promise.all([

@@ -44,9 +44,12 @@ const CLI_REQUIRED_VERIFY_STEP_IDS = [
   'counted_as_recorded',
   'stark_verification',
 ] as const satisfies readonly VerificationStepId[];
-const CLI_REQUIRED_VERIFY_CHECK_IDS = CLI_REQUIRED_VERIFY_STEP_IDS.flatMap((stepId) =>
-  getVerificationRequiredCheckIdsForStep(stepId, { sthSourcesConfigured: false }),
-);
+const CLI_REQUIRED_VERIFY_CHECK_IDS: VerificationCheckId[] = [
+  'recorded_consistency_proof',
+  ...CLI_REQUIRED_VERIFY_STEP_IDS.flatMap((stepId) =>
+    getVerificationRequiredCheckIdsForStep(stepId, { sthSourcesConfigured: false }),
+  ),
+];
 const CLI_REQUIRED_COUNTED_STAGE_CHECK_IDS = getVerificationRequiredCheckIdsForStep('counted_as_recorded', {
   sthSourcesConfigured: false,
 });
@@ -264,7 +267,7 @@ function collectRequiredVerificationErrors(
       errors.push(`CLI verification payload missing required check ${checkId}`);
       continue;
     }
-    if (requireRequiredChecksSuccess && status !== 'success') {
+    if ((requireRequiredChecksSuccess || checkId === 'recorded_consistency_proof') && status !== 'success') {
       errors.push(`CLI verification required check ${checkId} was ${status}`);
     }
   }

@@ -22,7 +22,7 @@ install Git and curl first. The installer and environment setup for a POSIX shel
 
 ```bash
 curl https://elan.lean-lang.org/elan-init.sh -sSf | sh
-source "$HOME/.elan/env"
+. "$HOME/.elan/env"
 ```
 
 For the repository commands below, also complete the [Node and pnpm setup](../README.md#install).

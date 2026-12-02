@@ -47,7 +47,7 @@ The browser mock runs locally without AWS, a Rust build or a server-side signing
 - Node.js 26.x with npm (`engines.node` bounds the supported release line and `.nvmrc` selects it)
 - Rust 1.100.1 for native checks (`pnpm rust:verify native`). Full `pnpm rust:verify` also requires the pinned RISC Zero tools in [the setup guide](docs/guides/risc0-setup.md).
 - RISC Zero tooling only if you want real zkVM flows
-- Lean / `elan` only if you want to run the formal verification gate
+- Lean / `elan` for `pnpm formal:verify` and `pnpm formal:generate`
 - `mdbook` / `mdbook-mermaid` only if you want to build the Public Specs
 
 ### Install
@@ -133,12 +133,12 @@ Terraform pauses both prover and verification queue consumers during this mainte
 
 ## Local Checks
 
-`pnpm test:public` runs the public Vitest subset. `pnpm build:ci` selects the
-target browser profile, checks the import boundary, and builds and scans the
-deployable `dist/`. Choose additional checks by what you are reviewing.
+`pnpm test:public` runs Vitest over `apps`, `packages` and `scripts/security`. `pnpm build:ci` checks the import boundary,
+builds the target browser profile and scans `dist/`. The local deployment ID defaults to
+`local-unaccepted`. The pipeline supplies the ID and validates the target settings.
 
 - **Browser components** — [Storybook and layout tests](./docs/ui/design-spec-transparent-trust.md#component-review-with-storybook).
-- **Application and browser tests** — Install the pinned Chromium browser before the first local run with `pnpm exec playwright install chromium` (on Linux, use `pnpm exec playwright install --with-deps chromium` for system dependencies). See the [completion gates by change area](./scripts/tests/README.md#completion-gates-by-change-area) and [Playwright](./tests/e2e/README.md).
+- **Application and browser tests** — Vitest uses Node or jsdom. For [Playwright](./tests/e2e/README.md), run `pnpm exec playwright install chromium` (use `pnpm exec playwright install --with-deps chromium` for Linux dependencies). See [completion gates by change area](./scripts/tests/README.md#completion-gates-by-change-area).
 - **Real proof** — [RISC Zero prerequisites](./docs/guides/risc0-setup.md), [canonical x86_64 build](./zkvm/README.md#canonical-x86_64-build) and [receipt verification and decoding](./verifier-service/README.md#cli-usage).
 - **Lean models and vectors** — [workspace and commands](./formal/README.md).
 

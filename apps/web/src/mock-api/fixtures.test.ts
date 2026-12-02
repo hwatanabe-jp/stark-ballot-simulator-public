@@ -17,6 +17,10 @@ import {
   FinalizationResponseSchema,
 } from '@stark-ballot/api-contract/schemas/finalizations';
 import { VerificationResourceResponseSchema } from '@stark-ballot/api-contract/schemas/verification';
+import { t } from '@stark-ballot/web/i18n';
+import { en } from '@stark-ballot/web/i18n/translations/en';
+import { projectVerificationResource } from '@stark-ballot/web/routes/verify/lib/verification-data';
+import { resolveVerificationPagePresentation } from '@stark-ballot/web/routes/verify/lib/verification-presentation';
 import { CURRENT_METHOD_VERSION } from '@stark-ballot/zkvm-contract/zkvm/types';
 import { computeBitmapRoot } from '@stark-ballot/zkvm-contract/zkvm/bitmap-core';
 import verifyS0Fixture from './fixtures/json/verification.get.S0.json';
@@ -99,9 +103,6 @@ describe('mock api fixtures', () => {
     );
     const data = parsed.data;
     expect(data.availability).toBe('available');
-    if (data.availability !== 'available') {
-      throw new Error('Expected available verification resource');
-    }
     expect(data.presentation.scenarioId).toBe('S3');
     expect(data.proofAuthority.logId).toBe(baseState.logId);
     expect(data.proofAuthority.missingSlots).toBe(1);
@@ -122,9 +123,6 @@ describe('mock api fixtures', () => {
         1730000000000,
       ),
     );
-    if (parsed.data.availability !== 'available') {
-      throw new Error('Expected available verification resource');
-    }
     const starkStep = parsed.data.verification.steps.find((step) => step.id === 'stark_verification');
     expect(starkStep?.status).toBe('success');
   });
@@ -140,14 +138,35 @@ describe('mock api fixtures', () => {
         1730000000000,
       ),
     );
-    if (parsed.data.availability !== 'available') {
-      throw new Error('Expected available verification resource');
-    }
     const checks = parsed.data.verification.checks;
     const countedCheck = checks.find((check) => check.id === 'counted_tally_consistent');
     expect(checks).toHaveLength(VERIFICATION_CHECK_DEFINITIONS.length);
     expect(countedCheck?.status).toBe('failed');
     expect(parsed.data.presentation.policy.fullyVerifiedLabelEligible).toBe(false);
+  });
+
+  it('explains the missing voter record in the S1 verification resource and page summary', () => {
+    const { data: resource } = VerificationResourceResponseSchema.parse(
+      buildVerificationResourceResponse(
+        { ...baseState, scenarioId: 'S1', verificationStatus: 'dev_mode' },
+        1730000000000,
+      ),
+    );
+    expect(resource.verification.checks.find((check) => check.id === 'counted_my_vote_included')).toMatchObject({
+      status: 'failed',
+      noteKey: 'pages.verify.stepsCard.notes.myVoteIncluded.notPresented',
+    });
+
+    const { data } = projectVerificationResource(resource, null);
+    const { summary } = resolveVerificationPagePresentation({
+      data,
+      starkStep: { status: 'success' },
+      sthSourcesConfigured: false,
+      verificationStarted: true,
+      sequenceComplete: true,
+      t: (key) => t('en', key),
+    });
+    expect(summary?.subMessage).toBe(en.pages.verify.resultSummary.userVoteMissingSub);
   });
 
   it.each([
@@ -170,9 +189,6 @@ describe('mock api fixtures', () => {
           1730000000000,
         ),
       );
-      if (parsed.data.availability !== 'available') {
-        throw new Error('Expected available verification resource');
-      }
       const resource = parsed.data;
       const checks: VerificationCheck[] = resource.verification.checks.map((check) => {
         const status = check.id.startsWith('cast_') ? 'success' : check.status;
@@ -211,9 +227,6 @@ describe('mock api fixtures', () => {
     );
     const data = parsed.data;
 
-    if (data.availability !== 'available') {
-      throw new Error('Expected available verification resource');
-    }
     expect(data.journal.representation).toBe('included');
     if (data.journal.representation !== 'included') {
       throw new Error('Expected canonical journal to be included');
@@ -248,50 +261,21 @@ describe('mock api fixtures', () => {
       verifyS5Fixture as { data: Record<string, unknown> },
       (data) => {
         const authority = data['proofAuthority'] as Record<string, unknown>;
-        authority['verifiedTally'] = [10, 10, 10, 10, 10];
-        authority['missingSlots'] = 14;
-        authority['invalidPresentedSlots'] = 0;
         authority['rejectedRecords'] = 3;
-        authority['excludedSlots'] = 14;
-        authority['seenIndicesCount'] = 50;
-        const presentation = data['presentation'] as Record<string, unknown>;
-        presentation['tamperDetected'] = true;
-        presentation['tamperSummary'] = {
-          ignoredVotes: 14,
-          recountedVotes: 0,
-          userRecountedTo: null,
-          affectedBotIds: [],
-        };
-        const tally = presentation['tally'] as Record<string, unknown>;
-        tally['counts'] = { A: 10, B: 10, C: 10, D: 10, E: 10 };
-        tally['totalVotes'] = 50;
-        tally['tamperedCount'] = 14;
-        const verification = data['verification'] as { checks: VerificationCheck[] };
-        presentation['policy'] = deriveVerificationPresentationPolicy({
-          availability: 'available',
-          checks: verification.checks,
-          context: {
-            missingSlots: 14,
-            invalidPresentedSlots: 0,
-            rejectedRecords: 3,
-            excludedSlots: 14,
-          },
-          verificationStatus: 'not_run',
-        });
       },
       () =>
         buildVerificationResourceResponse({ ...baseState, scenarioId: 'S5' }, 1730000000000, { includeJournal: true }),
     );
     const parsed = VerificationResourceResponseSchema.parse(payload);
 
-    if (parsed.data.availability !== 'available' || parsed.data.journal.representation !== 'included') {
+    if (parsed.data.journal.representation !== 'included') {
       throw new Error('Expected canonical journal to be included');
     }
 
     expect(parsed.data.proofAuthority.rejectedRecords).toBe(3);
-    expect(parsed.data.journal.value.validVotes).toBe(50);
+    expect(parsed.data.journal.value.validVotes).toBe(63);
     expect(parsed.data.journal.value.invalidVotes).toBe(3);
-    expect(parsed.data.journal.value.totalVotes).toBe(53);
+    expect(parsed.data.journal.value.totalVotes).toBe(66);
     expect(parsed.data.journal.value.totalVotes).toBe(
       parsed.data.journal.value.validVotes + parsed.data.journal.value.invalidVotes,
     );
@@ -343,9 +327,6 @@ describe('mock api fixtures', () => {
       const verification = VerificationResourceResponseSchema.parse(
         buildVerificationResourceResponse(state, 1730000000000),
       );
-      if (verification.data.availability !== 'available') {
-        throw new Error('Expected available verification resource');
-      }
 
       expect(evidence.includedBitmap).toHaveLength(verification.data.proofAuthority.treeSize);
       expect(evidence.seenBitmap).toHaveLength(verification.data.proofAuthority.treeSize);
@@ -428,38 +409,6 @@ describe('mock api fixtures', () => {
     );
     expect(authority.journal.excludedSlots).toBe(presentation.excludedSlots);
     expect(authority.journal.seenIndicesCount).toBe(presentation.seenIndicesCount);
-  });
-
-  it('supports current-contract S5 exclusion metrics across mock builders', () => {
-    const now = 1730000245000;
-    const state: MockState = {
-      ...baseState,
-      scenarioId: 'S5',
-      finalizationId: MOCK_FINALIZATION_ID,
-      finalizationQueuedAtMs: now - 22000,
-      finalizationStartedAtMs: now - 20000,
-      finalizationCompletedAtMs: now - 1000,
-    };
-
-    const finalization = CurrentFinalizationResponseSchema.parse(buildCurrentFinalizationResponse(state, now)).data;
-    if (finalization?.status !== 'succeeded') {
-      throw new Error('Expected succeeded finalization resource');
-    }
-    expect(finalization.result.presentation.missingSlots).toBe(4);
-    expect(finalization.result.presentation.invalidPresentedSlots).toBe(0);
-    expect(finalization.result.authority.journal.validVotes).toBe(60);
-    expect(finalization.result.presentation.excludedSlots).toBe(4);
-
-    const verificationPayload = VerificationResourceResponseSchema.parse(buildVerificationResourceResponse(state, now));
-    if (verificationPayload.data.availability !== 'available') {
-      throw new Error('Expected available verification resource');
-    }
-    expect(verificationPayload.data.proofAuthority.missingSlots).toBe(4);
-    expect(
-      verificationPayload.data.proofAuthority.verifiedTally.reduce((sum: number, count: number) => sum + count, 0),
-    ).toBe(60);
-    expect(verificationPayload.data.proofAuthority.excludedSlots).toBe(4);
-    expect(verificationPayload.data.presentation.policy.fullyVerifiedLabelEligible).toBe(false);
   });
 
   it('buildBulletinResponse returns paged commitments and metadata', () => {

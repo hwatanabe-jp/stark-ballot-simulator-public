@@ -108,15 +108,29 @@ function resolveStarkGateStatus(
   return status === 'success' || status === 'failed' ? status : 'pending';
 }
 
+function hasAuthenticatedVoteExclusion(checks: VerificationPayload['verificationChecks']): boolean {
+  const inclusion = checks?.find((check) => check.id === 'counted_my_vote_included');
+  return (
+    inclusion?.status === 'failed' &&
+    (inclusion.noteKey === 'pages.verify.stepsCard.notes.myVoteIncluded.notPresented' ||
+      inclusion.noteKey === 'pages.verify.stepsCard.notes.myVoteIncluded.presentedButInvalid' ||
+      inclusion.noteKey === 'pages.verify.stepsCard.notes.myVoteIncluded.excluded')
+  );
+}
+
 function resolveSummaryText(
   policy: VerificationPresentationPolicyResult,
+  checks: VerificationPayload['verificationChecks'],
   t: UseTranslationResult['t'],
 ): OverallStatusOverride | null {
   const summary = policy.summary;
   const status = policy.display.status;
   if (!summary || !status) return null;
   const mainKey = SUMMARY_MAIN_MESSAGE_KEYS[summary.status];
-  const subKey = summary.messageKey ?? SUMMARY_SUB_MESSAGE_KEYS[summary.status];
+  const subKey =
+    summary.status === 'user_vote_excluded' && !hasAuthenticatedVoteExclusion(checks)
+      ? 'pages.verify.resultSummary.userVoteProofFailedSub'
+      : (summary.messageKey ?? SUMMARY_SUB_MESSAGE_KEYS[summary.status]);
   return { status, message: t(mainKey), ...omitUndefinedProperties({ subMessage: subKey ? t(subKey) : undefined }) };
 }
 
@@ -168,7 +182,7 @@ export function resolveVerificationPagePresentation(options: VerificationPagePre
   const failure = resolveSequenceFailureMessage(options.starkStep);
   const explicitFailure = Boolean(timeout || failure);
   const policy = derivePagePolicy(options, explicitFailure);
-  const summaryText = resolveSummaryText(policy, options.t);
+  const summaryText = resolveSummaryText(policy, options.data?.verificationChecks, options.t);
   const overall = resolveOverallText(policy, summaryText, timeout, failure, options.t);
   return {
     showResults: policy.display.readiness === 'ready',

@@ -555,7 +555,7 @@
             }
           },
           "400": {
-            "description": "Documented error response (INVALID_REQUEST, INVALID_OFFSET).",
+            "description": "Documented error response (INVALID_REQUEST).",
             "content": {
               "application/json": {
                 "schema": {
@@ -567,12 +567,6 @@
               {
                 "code": "INVALID_REQUEST",
                 "case": "contract-request-validation",
-                "status": 400,
-                "contentType": "application/json",
-                "envelope": "standard-error-envelope"
-              },
-              {
-                "code": "INVALID_OFFSET",
                 "status": 400,
                 "contentType": "application/json",
                 "envelope": "standard-error-envelope"
@@ -719,12 +713,6 @@
           {
             "code": "SESSION_NOT_FOUND",
             "status": 404,
-            "contentType": "application/json",
-            "envelope": "standard-error-envelope"
-          },
-          {
-            "code": "INVALID_OFFSET",
-            "status": 400,
             "contentType": "application/json",
             "envelope": "standard-error-envelope"
           }
@@ -5283,6 +5271,31 @@
               }
             ]
           },
+          "404": {
+            "description": "Documented error response (SESSION_NOT_FOUND, CAPTCHA_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardErrorResponse"
+                }
+              }
+            },
+            "x-stark-ballot-errors": [
+              {
+                "code": "SESSION_NOT_FOUND",
+                "status": 404,
+                "contentType": "application/json",
+                "envelope": "standard-error-envelope"
+              },
+              {
+                "code": "CAPTCHA_FAILED",
+                "case": "turnstile-upstream-rejection",
+                "status": "upstream-response-status",
+                "contentType": "application/json",
+                "envelope": "standard-error-envelope"
+              }
+            ]
+          },
           "413": {
             "description": "Documented error response (PAYLOAD_TOO_LARGE, CAPTCHA_FAILED).",
             "content": {
@@ -5545,6 +5558,12 @@
           {
             "code": "VERIFICATION_FAILED",
             "status": 400,
+            "contentType": "application/json",
+            "envelope": "standard-error-envelope"
+          },
+          {
+            "code": "SESSION_NOT_FOUND",
+            "status": 404,
             "contentType": "application/json",
             "envelope": "standard-error-envelope"
           }
@@ -7962,7 +7981,7 @@
       "get": {
         "operationId": "sessions.finalizations.current.inputCommitment.get",
         "summary": "Read the input commitment",
-        "description": "Returns the hash commitment that binds the current zkVM input.",
+        "description": "Returns the input commitment computed from all votes stored for the session. It can differ from the prover input commitment when votes are excluded.",
         "tags": ["Artifacts"],
         "security": [
           {
@@ -11007,7 +11026,7 @@
             ]
           },
           "404": {
-            "description": "Documented error response (ASYNC_FINALIZATION_DISABLED).",
+            "description": "Documented error response (SESSION_NOT_FOUND, ASYNC_FINALIZATION_DISABLED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -11016,6 +11035,12 @@
               }
             },
             "x-stark-ballot-errors": [
+              {
+                "code": "SESSION_NOT_FOUND",
+                "status": 404,
+                "contentType": "application/json",
+                "envelope": "standard-error-envelope"
+              },
               {
                 "code": "ASYNC_FINALIZATION_DISABLED",
                 "status": 404,
@@ -11177,6 +11202,12 @@
             "envelope": "standard-error-envelope"
           },
           {
+            "code": "SESSION_NOT_FOUND",
+            "status": 404,
+            "contentType": "application/json",
+            "envelope": "standard-error-envelope"
+          },
+          {
             "code": "ASYNC_FINALIZATION_DISABLED",
             "status": 404,
             "contentType": "application/json",
@@ -11195,7 +11226,7 @@
       "get": {
         "operationId": "sessions.finalizations.verification.get",
         "summary": "Read verification evidence",
-        "description": "Returns the available fail-closed public verification resource, optionally including its journal. The current mounted route converts unavailable or corrupt preparation outcomes to its declared internal-error response.",
+        "description": "Returns verification evidence for the current finalization, optionally including its journal. A stale finalization returns 404. An unavailable or inconsistent cast proof can yield a 200 response with unavailable voter evidence. Invalid finalization artifacts return 500.",
         "tags": ["Verification"],
         "security": [
           {
@@ -12644,8 +12675,7 @@
                   "required": ["data", "meta"]
                 }
               }
-            },
-            "x-stark-ballot-mounted-success-projection": "available-only"
+            }
           },
           "400": {
             "description": "Documented error response (INVALID_REQUEST, SESSION_NOT_FINALIZED, USER_NOT_VOTED).",
@@ -12728,7 +12758,7 @@
             ]
           },
           "404": {
-            "description": "Documented error response (SESSION_NOT_FOUND).",
+            "description": "Documented error response (SESSION_NOT_FOUND, VERIFICATION_NOT_FOUND).",
             "content": {
               "application/json": {
                 "schema": {
@@ -12742,11 +12772,17 @@
                 "status": 404,
                 "contentType": "application/json",
                 "envelope": "standard-error-envelope"
+              },
+              {
+                "code": "VERIFICATION_NOT_FOUND",
+                "status": 404,
+                "contentType": "application/json",
+                "envelope": "standard-error-envelope"
               }
             ]
           },
           "500": {
-            "description": "Documented error response (INTERNAL_ERROR).",
+            "description": "Documented error response (INTERNAL_ERROR, INVALID_FINALIZATION_ARTIFACT).",
             "content": {
               "application/json": {
                 "schema": {
@@ -12758,6 +12794,12 @@
               {
                 "code": "INTERNAL_ERROR",
                 "case": "unhandled-route-error",
+                "status": 500,
+                "contentType": "application/json",
+                "envelope": "standard-error-envelope"
+              },
+              {
+                "code": "INVALID_FINALIZATION_ARTIFACT",
                 "status": 500,
                 "contentType": "application/json",
                 "envelope": "standard-error-envelope"
@@ -12835,6 +12877,18 @@
           {
             "code": "USER_NOT_VOTED",
             "status": 400,
+            "contentType": "application/json",
+            "envelope": "standard-error-envelope"
+          },
+          {
+            "code": "VERIFICATION_NOT_FOUND",
+            "status": 404,
+            "contentType": "application/json",
+            "envelope": "standard-error-envelope"
+          },
+          {
+            "code": "INVALID_FINALIZATION_ARTIFACT",
+            "status": 500,
             "contentType": "application/json",
             "envelope": "standard-error-envelope"
           }

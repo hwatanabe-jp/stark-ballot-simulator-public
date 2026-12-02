@@ -681,6 +681,7 @@ mod tests {
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
     struct FormalGuestOutcome {
         accepted: bool,
+        #[serde(deserialize_with = "Option::deserialize")]
         reason: Option<String>,
         slot_seen: bool,
         commitment_reserved: bool,
@@ -698,6 +699,24 @@ mod tests {
         .expect("formal guest model vectors should admit");
         assert_formal_vector_bounds(&envelope.modeled_bounds, MAX_FORMAL_GUEST_TALLY_BUCKET);
         envelope.payload
+    }
+
+    #[test]
+    fn formal_guest_case_requires_outcome_reason() {
+        let mut vector: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../docs/formal/generated-vectors/guest-model-cases.json"
+        ))
+        .unwrap();
+        let mut case = vector["payload"][0].take();
+        case["expectedOutcomes"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("reason")
+            .unwrap();
+        assert!(matches!(
+            serde_json::from_value::<FormalGuestCase>(case),
+            Err(error) if error.to_string().contains("missing field `reason`")
+        ));
     }
 
     fn reason_name(reason: RejectionReason) -> &'static str {

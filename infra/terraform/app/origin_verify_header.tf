@@ -1,6 +1,11 @@
-data "aws_secretsmanager_secret_version" "api_origin_verify_header" {
-  count = 1
+data "aws_ssm_parameter" "api_origin_verify_header" {
+  name            = local.api_origin_verify_header_secret_ref
+  with_decryption = true
 
-  secret_id     = local.api_origin_verify_header_secret_ref
-  version_stage = "AWSCURRENT"
+  lifecycle {
+    postcondition {
+      condition     = self.type == "SecureString" && self.name == local.api_origin_verify_header_secret_ref && self.arn == local.runtime_parameter_arns.EXPECTED_ORIGIN_VERIFY_HEADER_REF
+      error_message = "The origin header requires the target SecureString parameter."
+    }
+  }
 }

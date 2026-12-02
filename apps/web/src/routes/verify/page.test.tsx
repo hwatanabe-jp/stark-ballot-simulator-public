@@ -17,12 +17,18 @@ import {
   SESSION_STORAGE_KEY,
 } from '@stark-ballot/web/session';
 import { getKnowledgeValue, saveKnowledgeData } from '@stark-ballot/web/knowledge';
-import { buildFinalizationResource, buildVerificationResourceResponse } from '@stark-ballot/web/mock-api/fixtures';
-import { getMockState, resetMockState } from '@stark-ballot/web/mock-api/state';
 import {
-  VerificationResourceResponseSchema,
-  type VerificationResource,
-} from '@stark-ballot/api-contract/schemas/verification';
+  buildFinalizationResource,
+  buildVerificationResourceResponse,
+  buildVoteResponse,
+} from '@stark-ballot/web/mock-api/fixtures';
+import { VoteResponseSchema } from '@stark-ballot/api-contract/schemas/votes';
+import {
+  clearPublicRuntimeEnvForTests,
+  setPublicRuntimeEnvForTests,
+} from '@stark-ballot/runtime-config/env/public-runtime-config';
+import { getMockState, resetMockState } from '@stark-ballot/web/mock-api/state';
+import { VerificationResourceResponseSchema } from '@stark-ballot/api-contract/schemas/verification';
 import { FinalizationResourceSchema } from '@stark-ballot/api-contract/schemas/finalizations';
 import { projectFinalizationResourceToClientSnapshot } from '@stark-ballot/web/finalize/client-finalization-result';
 import { computeCommitment } from '@stark-ballot/zkvm-contract/zkvm/types';
@@ -56,7 +62,6 @@ vi.mock('@stark-ballot/web/api/artifacts', async (importOriginal) => ({
 function verificationResource(status: 'success' | 'running' | 'not_run' | 'dev_mode') {
   const state = { ...getMockState(), verificationStatus: status };
   const resource = VerificationResourceResponseSchema.parse(buildVerificationResourceResponse(state, Date.now())).data;
-  if (!resource || resource.availability !== 'available') throw new Error('Expected available mock verification');
   return resource;
 }
 
@@ -71,6 +76,7 @@ function prepareVerificationSession(status: 'success' | 'running' | 'not_run' | 
   state.verificationStatus = status;
   state.random = `0x${'1'.repeat(64)}`;
   state.commitment = computeCommitment(state.electionId, 0, state.random);
+  const { voteId, bulletinIndex, bulletinRootAtCast } = VoteResponseSchema.parse(buildVoteResponse(state)).data;
   const resource = verificationResource(status);
   const finalization = FinalizationResourceSchema.parse(buildFinalizationResource(state, now));
   if (finalization.status !== 'succeeded') throw new Error('Expected completed mock finalization');
@@ -89,6 +95,9 @@ function prepareVerificationSession(status: 'success' | 'running' | 'not_run' | 
     myVote: 'A',
     myRand: state.random,
     myCommit: state.commitment,
+    voteId,
+    bulletinIndex,
+    bulletinRootAtCast,
   });
   return resource;
 }
@@ -103,7 +112,7 @@ beforeEach(() => {
 describe('verification page evidence and session boundaries', () => {
   it('keeps evidence hidden until admission and labels mock proof completion as demo evidence', async () => {
     const resource = prepareVerificationSession();
-    const pending = Promise.withResolvers<VerificationResource>();
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof getVerification>>>();
     vi.mocked(getVerification).mockReturnValue(pending.promise);
     render(<VerifyPage />);
     expect(screen.queryByTestId('result-summary')).not.toBeInTheDocument();
@@ -147,7 +156,7 @@ describe('verification page evidence and session boundaries', () => {
     const resource = prepareVerificationSession();
     const session = getSessionData();
     if (!session) throw new Error('Expected active session');
-    const pending = Promise.withResolvers<VerificationResource>();
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof getVerification>>>();
     vi.mocked(getVerification).mockReturnValueOnce(pending.promise);
     render(<VerifyPage />);
     expect(getVerification).toHaveBeenCalledOnce();
@@ -234,10 +243,52 @@ describe('verification page evidence and session boundaries', () => {
 const removeOpening = () => saveSessionData({ myVote: undefined, myRand: undefined, myCommit: undefined });
 
 describe('mounted verdict ownership', () => {
+  it.each(['different', 'absent'])('withdraws Verified when the saved cast record is %s', async (change) => {
+    vi.mocked(getVerification).mockResolvedValue(prepareVerificationSession('success'));
+    render(<VerifyPage />);
+    await waitFor(() => expect(screen.getByTestId('result-summary')).toHaveAttribute('data-status', 'verified'));
+    await act(async () => {
+      saveSessionData(
+        change === 'different'
+          ? { bulletinIndex: 1 }
+          : { voteId: undefined, bulletinIndex: undefined, bulletinRootAtCast: undefined },
+      );
+    });
+    expect(screen.queryByTestId('result-summary')?.getAttribute('data-status')).not.toBe('verified');
+    const row = await screen.findByTestId('check-recorded_consistency_proof');
+    const note = change === 'different' ? 'castRecordMismatch' : 'castRecordMissing';
+    await waitFor(() => expect(row).toHaveTextContent(`pages.verify.stepsCard.notes.${note}`));
+  });
+
+  const template = '/api/sessions/:sessionId/bulletin/sth';
+  const absolute = `https://${window.location.host}${template}`;
+  it.each([
+    ['session templates', `${template},${template}?auditorId=b`, true],
+    ['absolute HTTPS', absolute, false],
+    ['mixed sources', `${template},${absolute}`, false],
+    ['absent sources', '', false],
+    ['unknown source', `${template}?unknown=b`, false],
+  ] as const)(
+    'describes the configured STH source for %s without changing the verdict',
+    async (_, sources, hasNote) => {
+      setPublicRuntimeEnvForTests('VITE_STH_SOURCES', sources);
+      try {
+        vi.mocked(getVerification).mockResolvedValue(prepareVerificationSession('success'));
+        render(<VerifyPage />);
+        await waitFor(() => expect(screen.getByTestId('result-summary')).toHaveAttribute('data-status', 'verified'));
+        const row = screen.getByTestId('check-recorded_sth_third_party');
+        expect(row).toHaveAttribute('data-status', 'success');
+        expect(row.textContent?.includes('pages.verify.stepsCard.notes.sessionTreeHead')).toBe(hasNote);
+      } finally {
+        clearPublicRuntimeEnvForTests();
+      }
+    },
+  );
+
   it.each(['immediate', 'after refresh'])('renders an eligible S0 verdict in Strict Mode %s', async (timing) => {
     const success = prepareVerificationSession('success');
     const initial = timing === 'immediate' ? success : verificationResource('running');
-    const admission = Promise.withResolvers<VerificationResource>();
+    const admission = Promise.withResolvers<Awaited<ReturnType<typeof getVerification>>>();
     vi.mocked(getVerification).mockReturnValue(admission.promise);
     render(
       <StrictMode>
@@ -261,7 +312,7 @@ describe('mounted verdict ownership', () => {
 
   it('uses the opening held when the verification response arrives', async () => {
     const success = prepareVerificationSession('success');
-    const pending = Promise.withResolvers<VerificationResource>();
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof getVerification>>>();
     vi.mocked(getVerification).mockReturnValue(pending.promise);
     render(<VerifyPage />);
     expect(getVerification).toHaveBeenCalledOnce();
@@ -347,7 +398,7 @@ describe('mounted verdict ownership', () => {
   it.each(['during GET', 'after direct access is blocked'])('honors a same-owner start granted %s', async (timing) => {
     const resource = prepareVerificationSession('not_run');
     saveSessionData({ verificationRequestedAt: undefined });
-    const pending = Promise.withResolvers<VerificationResource>();
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof getVerification>>>();
     vi.mocked(getVerification)
       .mockReturnValueOnce(pending.promise)
       .mockReturnValue(new Promise(() => {}));
@@ -388,7 +439,7 @@ describe('mounted verdict ownership', () => {
   });
 
   it('revalidates a restored page and discards work started before pagehide', async () => {
-    const pending = Promise.withResolvers<VerificationResource>();
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof getVerification>>>();
     const success = prepareVerificationSession('success');
     vi.mocked(getVerification).mockReturnValueOnce(pending.promise).mockResolvedValue(success);
     render(<VerifyPage />);
@@ -405,7 +456,7 @@ describe('mounted verdict ownership', () => {
   });
 
   it('preserves finalization when a refresh reports unavailable after leaving', async () => {
-    const pending = Promise.withResolvers<VerificationResource>();
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof getVerification>>>();
     vi.mocked(getVerification)
       .mockResolvedValueOnce(prepareVerificationSession('running'))
       .mockReturnValueOnce(pending.promise);
@@ -415,7 +466,7 @@ describe('mounted verdict ownership', () => {
     await act(async () =>
       pending.resolve({
         availability: 'unavailable',
-        reason: 'finalization_not_current',
+        responseStatus: 404,
         finalizationId: 'page-finalization',
         message: 'Unavailable',
       }),
@@ -519,7 +570,7 @@ describe('verification evidence in the application layout', () => {
   it('reveals the current receipt, inclusion path and proof vote count on completion', async () => {
     const running = prepareVerificationSession('running');
     const success = verificationResource('success');
-    const pending = Promise.withResolvers<VerificationResource>();
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof getVerification>>>();
     vi.mocked(getVerification).mockResolvedValueOnce(running).mockReturnValue(pending.promise);
     renderVerificationLayout();
     await waitFor(() => expect(getVerification).toHaveBeenCalledTimes(2));
@@ -579,7 +630,7 @@ describe('verification sequence deadline', () => {
     async (operation) => {
       vi.useFakeTimers();
       try {
-        const refresh = Promise.withResolvers<VerificationResource>();
+        const refresh = Promise.withResolvers<Awaited<ReturnType<typeof getVerification>>>();
         const run = Promise.withResolvers<Awaited<ReturnType<typeof runVerification>>>();
         vi.mocked(getVerification)
           .mockResolvedValueOnce(prepareVerificationSession(operation === 'refresh GET' ? 'running' : 'not_run'))
@@ -601,7 +652,7 @@ describe('verification sequence deadline', () => {
           if (operation === 'refresh GET') {
             refresh.resolve({
               availability: 'unavailable',
-              reason: 'finalization_not_current',
+              responseStatus: 404,
               finalizationId: 'page-finalization',
               message: 'Delayed response',
             });

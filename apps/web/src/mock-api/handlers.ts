@@ -261,6 +261,7 @@ const authorizeSensitiveRoute = (
   init: RequestInit | undefined,
   expectedSessionId: string,
   requestId: string,
+  missingCode: 'SESSION_NOT_FOUND' | 'BUNDLE_NOT_FOUND' | 'REPORT_NOT_FOUND' = 'SESSION_NOT_FOUND',
 ): Response | null => {
   const capabilityToken = getHeaderValue(input, init, SESSION_CAPABILITY_HEADER);
   if (!capabilityToken) {
@@ -269,7 +270,8 @@ const authorizeSensitiveRoute = (
 
   const state = getMockState();
   if (expectedSessionId !== state.sessionId) {
-    return errorResponse(requestId, 404, 'SESSION_NOT_FOUND', 'Session not found');
+    const error = createApiErrorResult(missingCode, requestId);
+    return toResponse(error.payload, requestId, error.status);
   }
 
   if (capabilityToken !== state.capabilityToken) {
@@ -452,13 +454,14 @@ function readArtifact(request: MockRouteRequest): Response {
   if (!sessionIdFromPath) {
     return errorResponse(requestId, 400, 'INVALID_BUNDLE_REFERENCE', 'Session ID is required');
   }
-  const authResult = authorizeSessionResourceRoute(input, init, params, requestId);
-  if (authResult instanceof Response) {
+  const missingCode =
+    routeId === 'sessions.finalizations.artifacts.bundle.get' ? 'BUNDLE_NOT_FOUND' : 'REPORT_NOT_FOUND';
+  const authResult = authorizeSensitiveRoute(input, init, sessionIdFromPath, requestId, missingCode);
+  if (authResult) {
     return authResult;
   }
   if (finalizationId !== MOCK_FINALIZATION_ID) {
-    const code = routeId === 'sessions.finalizations.artifacts.bundle.get' ? 'BUNDLE_NOT_FOUND' : 'REPORT_NOT_FOUND';
-    return errorResponse(requestId, 404, code, 'Verification artifact not found');
+    return errorResponse(requestId, 404, missingCode, 'Verification artifact not found');
   }
   if (routeId === 'sessions.finalizations.artifacts.bundle.get') {
     return buildMockBundleResponse(input, init, requestId);
@@ -580,7 +583,7 @@ function readInputCommitment(request: MockRouteRequest): Response {
 }
 
 function readVerification(request: MockRouteRequest): Response {
-  const { requestId, routeId, query, params, now } = request;
+  const { requestId, query, params, now } = request;
 
   const state = getMockState();
   const finalizationId = getStringProperty(params, 'finalizationId');
@@ -591,23 +594,23 @@ function readVerification(request: MockRouteRequest): Response {
   if (!state.finalizationId || !finalizationIsComplete) {
     return errorResponse(requestId, 400, 'SESSION_NOT_FINALIZED', 'Session is not finalized');
   }
+  if (state.bulletinIndex === undefined) {
+    return errorResponse(requestId, 400, 'USER_NOT_VOTED', 'User has not voted');
+  }
   if (state.finalizationId !== finalizationId) {
-    const payload = successPayload(
-      {
-        availability: 'unavailable',
-        finalizationId,
-        reason: 'finalization_not_current',
-        message: 'Requested finalization is not the current finalized authority',
-      },
-      requestId,
-    );
-    validateMockPayload(VerificationResourceResponseSchema, payload, routeId);
-    return toResponse(payload, requestId);
+    const response = errorResponse(requestId, 404, 'VERIFICATION_NOT_FOUND', 'Verification data not found');
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
   }
   const includeJournal = query['include'] === 'journal';
   const payload = buildVerificationResourceResponse(state, now, { includeJournal });
-  validateMockPayload(VerificationResourceResponseSchema, payload, routeId);
-  return toResponse(payload, requestId);
+  const result = VerificationResourceResponseSchema.safeParse(payload);
+  if (!result.success) {
+    const response = errorResponse(requestId, 500, 'INVALID_FINALIZATION_ARTIFACT', 'Invalid finalization artifact');
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
+  }
+  return toResponse(result.data, requestId);
 }
 
 function startVerification(request: MockRouteRequest): Response {

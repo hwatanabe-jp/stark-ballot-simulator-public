@@ -1,4 +1,4 @@
-/** Return the canonical private-input commitment without exposing private input. */
+/** Compute the input commitment from all votes stored for the session. */
 
 import { computeInputCommitment } from '@stark-ballot/zkvm-contract/zkvm/types';
 import { CtProofUnavailableError } from '@stark-ballot/application/zkvm-input/input-builder';
@@ -24,7 +24,7 @@ function computeSessionInputCommitment(session: SessionReadModel): string {
   );
 }
 
-/** Return the canonical input commitment for the current finalization. */
+/** Return the saved-vote commitment, which can differ from the prover input commitment after exclusions. */
 export function getCurrentFinalizationInputCommitmentHandler({
   context,
 }: ApiHandlerArguments<typeof currentFinalizationInputCommitmentRoute, SessionAdmittedContext>): RouteBoundResponse<

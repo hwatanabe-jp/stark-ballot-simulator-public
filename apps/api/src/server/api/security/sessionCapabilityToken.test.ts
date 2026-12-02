@@ -156,22 +156,22 @@ describe('sessionCapabilityToken', () => {
     );
   });
 
-  it.each([
-    SESSION_SECRET_REF,
-    'arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:/stark-ballot-simulator/stark-dev/develop/app/secrets/session-capability-secret-a1B2c3',
-  ])('throws when raw session capability secret contains a reference: %s', (secretReference) => {
-    vi.stubEnv('NODE_ENV', 'production');
-    process.env['SESSION_CAPABILITY_SECRET'] = secretReference;
-    process.env['SESSION_CAPABILITY_SECRET_REF'] = SESSION_SECRET_REF;
-    installStaticRuntimeConfigReferenceResolver(
-      new Map([[SESSION_SECRET_REF, RESOLVED_SESSION_SECRET]]),
-      DEVELOP_REFERENCE_AUTHORITY,
-    );
+  it.each([SESSION_SECRET_REF, `arn:aws:ssm:ap-northeast-1:${'1'.repeat(12)}:parameter${SESSION_SECRET_REF}`])(
+    'throws when raw session capability secret contains a reference: %s',
+    (secretReference) => {
+      vi.stubEnv('NODE_ENV', 'production');
+      process.env['SESSION_CAPABILITY_SECRET'] = secretReference;
+      process.env['SESSION_CAPABILITY_SECRET_REF'] = SESSION_SECRET_REF;
+      installStaticRuntimeConfigReferenceResolver(
+        new Map([[SESSION_SECRET_REF, RESOLVED_SESSION_SECRET]]),
+        DEVELOP_REFERENCE_AUTHORITY,
+      );
 
-    expect(() => resolveSessionCapabilitySecret(LOCAL_RUNTIME_PROFILE)).toThrow(
-      'SESSION_CAPABILITY_SECRET must contain raw secret material, not a reference',
-    );
-  });
+      expect(() => resolveSessionCapabilitySecret(LOCAL_RUNTIME_PROFILE)).toThrow(
+        'SESSION_CAPABILITY_SECRET must contain raw secret material, not a reference',
+      );
+    },
+  );
 
   it('resolves session capability secret from a target reference resolver', () => {
     vi.stubEnv('NODE_ENV', 'development');

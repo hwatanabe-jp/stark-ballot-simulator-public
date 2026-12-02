@@ -1,5 +1,4 @@
 import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
-import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import {
   installStaticRuntimeConfigReferenceResolver,
   type RuntimeConfigReferenceName,
@@ -31,7 +30,7 @@ interface AwsRuntimeReferenceDescriptor {
     | 'turnstileSecretKey'
     | 'expectedOriginVerifyHeader'
     | 'logIpHashSalt';
-  service: 'secretsmanager' | 'ssm';
+  type: 'SecureString' | 'String';
   targetEnvName?: string;
 }
 
@@ -47,7 +46,6 @@ interface AwsRuntimeConfigReferenceResolverOptions {
   profile: ResolvedRuntimeProfile;
   env?: NodeJS.ProcessEnv;
   ssmClient?: AwsSendClient;
-  secretsManagerClient?: AwsSendClient;
   invalidNameCollector?: AwsRuntimeConfigInvalidNameCollector;
 }
 
@@ -56,38 +54,38 @@ const TARGET_RUNTIME_REFERENCES: readonly AwsRuntimeReferenceDescriptor[] = [
     envName: 'SESSION_CAPABILITY_SECRET_REF',
     name: 'SESSION_CAPABILITY_SECRET',
     profileKey: 'sessionCapabilitySecret',
-    service: 'secretsmanager',
+    type: 'SecureString',
   },
   {
     envName: 'VOTE_SECRET_ENCRYPTION_KEY_REF',
     name: 'VOTE_SECRET_ENCRYPTION_KEY',
     profileKey: 'voteSecretEncryptionKey',
-    service: 'secretsmanager',
+    type: 'SecureString',
   },
   {
     envName: 'SESSION_CAPABILITY_TTL_SECONDS_REF',
     name: 'SESSION_CAPABILITY_TTL_SECONDS',
     profileKey: 'sessionCapabilityTtlSeconds',
-    service: 'ssm',
+    type: 'String',
   },
   {
     envName: 'TURNSTILE_SECRET_KEY_REF',
     name: 'TURNSTILE_SECRET_KEY',
     profileKey: 'turnstileSecretKey',
-    service: 'secretsmanager',
+    type: 'SecureString',
   },
   {
     envName: 'EXPECTED_ORIGIN_VERIFY_HEADER_REF',
     name: 'EXPECTED_ORIGIN_VERIFY_HEADER',
     profileKey: 'expectedOriginVerifyHeader',
-    service: 'secretsmanager',
+    type: 'SecureString',
     targetEnvName: 'EXPECTED_ORIGIN_VERIFY_HEADER',
   },
   {
     envName: 'LOG_IP_HASH_SALT_REF',
     name: 'LOG_IP_HASH_SALT',
     profileKey: 'logIpHashSalt',
-    service: 'secretsmanager',
+    type: 'SecureString',
     targetEnvName: 'LOG_IP_HASH_SALT',
   },
 ];
@@ -143,88 +141,26 @@ function getNestedStringProperty(value: unknown, first: string, second: string):
   return getStringProperty((value as Record<string, unknown>)[first], second);
 }
 
-function getBinarySecretProperty(value: unknown): string | undefined {
-  if (!value || typeof value !== 'object') {
-    return undefined;
-  }
-  const candidate = (value as Record<string, unknown>)['SecretBinary'];
-  if (candidate instanceof Uint8Array) {
-    return Buffer.from(candidate).toString('base64');
-  }
-  return typeof candidate === 'string' && candidate.trim().length > 0 ? candidate : undefined;
-}
-
-function isNotFoundError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-  const record = error as Record<string, unknown>;
-  return record['name'] === 'ParameterNotFound' || record['name'] === 'ResourceNotFoundException';
-}
-
-function isSsmReference(reference: string): boolean {
-  return reference.startsWith('/') || reference.startsWith('arn:aws:ssm:');
-}
-
-function isSecretsManagerReference(reference: string): boolean {
-  return reference.startsWith('/') || reference.startsWith('arn:aws:secretsmanager:');
-}
-
-async function resolveFromSsm(client: AwsSendClient, reference: string): Promise<string | undefined> {
-  try {
-    const result = await client.send(
-      new GetParameterCommand({
-        Name: reference,
-        WithDecryption: true,
-      }),
-    );
-    return getNestedStringProperty(result, 'Parameter', 'Value');
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return undefined;
-    }
-    throw error;
-  }
-}
-
-async function resolveFromSecretsManager(client: AwsSendClient, reference: string): Promise<string | undefined> {
-  try {
-    const result = await client.send(
-      new GetSecretValueCommand({
-        SecretId: reference,
-      }),
-    );
-    return getStringProperty(result, 'SecretString') ?? getBinarySecretProperty(result);
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return undefined;
-    }
-    throw error;
-  }
-}
-
-async function resolveAwsRuntimeReference(
+async function readParameter(
+  client: AwsSendClient,
   descriptor: AwsRuntimeReferenceDescriptor,
   reference: string,
-  ssmClient: AwsSendClient,
-  secretsManagerClient: AwsSendClient,
+  arnPrefix: string,
 ): Promise<string> {
-  if (descriptor.service === 'ssm' && isSsmReference(reference)) {
-    const value = await resolveFromSsm(ssmClient, reference);
-    if (value) {
-      return value;
-    }
+  const result = await client.send(
+    new GetParameterCommand({ Name: reference, WithDecryption: descriptor.type === 'SecureString' }),
+  );
+  const name = reference.startsWith('/') ? reference : reference.slice(arnPrefix.length);
+  const value = getNestedStringProperty(result, 'Parameter', 'Value');
+  if (
+    getNestedStringProperty(result, 'Parameter', 'Name') !== name ||
+    getNestedStringProperty(result, 'Parameter', 'ARN') !== arnPrefix + name ||
+    getNestedStringProperty(result, 'Parameter', 'Type') !== descriptor.type ||
+    !value
+  ) {
+    throw new Error(`${descriptor.envName} requires its target ${descriptor.type} parameter.`);
   }
-
-  if (descriptor.service === 'secretsmanager' && isSecretsManagerReference(reference)) {
-    const value = await resolveFromSecretsManager(secretsManagerClient, reference);
-    if (value) {
-      return value;
-    }
-  }
-
-  const serviceName = descriptor.service === 'ssm' ? 'SSM Parameter Store' : 'Secrets Manager';
-  throw new Error(`${reference} was not found in ${serviceName}.`);
+  return value;
 }
 
 async function loadAwsRuntimeConfigReferenceSelection(
@@ -249,14 +185,14 @@ async function loadAwsRuntimeConfigReferenceSelection(
   });
   const clientConfig = { region: external.region };
   const ssmClient = options.ssmClient ?? new SSMClient(clientConfig);
-  const secretsManagerClient = options.secretsManagerClient ?? new SecretsManagerClient(clientConfig);
+  const arnPrefix = `arn:aws:ssm:${external.region}:${external.accountId}:parameter`;
 
   // The entrypoint allowlist bounds concurrency to at most six reads. Drain all
   // reads before rejecting so a retry cannot overlap an unfinished preload.
   const results = await Promise.allSettled(
     selectedReferences.map(async ({ descriptor, reference }) => {
       try {
-        const value = await resolveAwsRuntimeReference(descriptor, reference, ssmClient, secretsManagerClient);
+        const value = await readParameter(ssmClient, descriptor, reference, arnPrefix);
         return { descriptor, reference, value };
       } catch (error) {
         options.invalidNameCollector?.add(descriptor.envName);

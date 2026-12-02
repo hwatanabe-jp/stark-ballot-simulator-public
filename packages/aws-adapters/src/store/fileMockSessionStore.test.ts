@@ -238,6 +238,30 @@ describe('FileMockSessionStore exact records', () => {
     expect('contractGeneration' in findRecord(snapshot['identities'], 'sessionId', sessionId)).toBe(false);
   });
 
+  it.each(['invalid layout', 'invalid JSON'])(
+    'preserves the bytes of a rejected snapshot during session creation (%s)',
+    async (rejection) => {
+      const marker = '@fixture@';
+      if (rejection === 'invalid layout') {
+        await mutateSnapshot((snapshot) => {
+          snapshot[marker] = true;
+        });
+      } else {
+        await fs.writeFile(SNAPSHOT_FILE, marker);
+      }
+      const before = await fs.readFile(SNAPSHOT_FILE);
+
+      await expect(store.createSession()).rejects.toThrow(
+        new Error(
+          'To create a session, remove the rejected sessions.json from the store directory (default .tmp/mock-sessions) or set FILE_MOCK_STORE_DIR to an empty directory.',
+        ),
+      );
+      expect(await fs.readFile(SNAPSHOT_FILE)).toEqual(before);
+      expect(JSON.stringify(warnLog.mock.calls)).not.toContain(marker);
+      warnLog.mockClear();
+    },
+  );
+
   it('rejects duplicate vote IDs without changing persisted vote or bulletin indexes', async () => {
     const voteId = generateVoteId();
     await store.addVote(sessionId, buildVote('A', 'a', voteId));

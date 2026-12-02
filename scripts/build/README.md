@@ -48,8 +48,8 @@ bundles the handler, installs the checksum-pinned native verifier assets,
 validates their allowlist and native executability, and emits
 `image-signature-verifier.zip` plus `manifest.json`.
 
-Plan uses the exported builder to verify the image with the native assets being
-packaged and includes that ZIP's manifest and trust-root digests in its inputs.
+Plan verifies the image with the native assets the exported builder packages. Terraform
+receives the SHA-256 digests of `asset-manifest.json` and the trust root.
 For standalone packaging diagnostics, invoke the CLI:
 
 ```bash
@@ -90,6 +90,6 @@ pipeline deliberately supplies another working directory.
 
 ## Cleanup
 
-For a clean rebuild, run `pnpm clean && pnpm build`. For a fresh local dev server, run `pnpm clean && pnpm dev`.
+`pnpm clean && pnpm build` can reuse Cargo artifacts. To start the dev server, run `pnpm clean && pnpm dev`.
 
 The root command removes `dist/`, `tsconfig.tsbuildinfo`, `node_modules/.cache/` and `.tmp/playwright/`.

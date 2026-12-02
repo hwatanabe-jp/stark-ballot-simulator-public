@@ -15,11 +15,11 @@
 | `zk`     | ジャーナル、レシート検証結果、ビットマップルートに結びつく証拠を使う               |
 | `demo`   | 開発用レシートを検出した際、表示上の `zk` を置き換える証拠種別                     |
 
-定義が持つのは `local` / `public` / `zk` です。`demo` は実行時の証拠を示します。開発用レシートを許可するかどうかはチェック状態の評価で扱い、許可した場合も本番用 STARK 証明の成功には数えません。
+定義が持つのは `local` / `public` / `zk` です。`demo` は実行時に付ける種別です。開発用レシートを許可するかどうかはチェック状態の評価で扱います。許可した場合も、必須条件をすべて満たしたときの最終表示は Demo Only です。
 
 ### 重要度
 
-`required` は必須確認です。`optional` は補助確認ですが、その失敗・未実行があれば最終表示は Warning になります。`recorded_sth_third_party` はソース設定時に必須へ昇格します。
+`required` は必須確認、`optional` は補助確認です。補助確認の失敗・未実行は、より優先される判定がない場合に Warning になります（[判定順序](gating-logic.md#ステータスの判定順序)）。`recorded_sth_third_party` は、ソースを設定すると必須になります。
 
 ## 全チェック早見表
 
@@ -54,7 +54,7 @@
 
 ### `cast_receipt_present`
 
-`voteReceipt` に `voteId` と `commitment` が存在することを確認します。このチェック単体では UUID や hex の形式まで検査しません。
+`voteReceipt` に `voteId` と `commitment` が存在することを確認します。確認するのは値の存在だけで、形式の検査は含みません。
 
 ### `cast_choice_range`
 
@@ -70,7 +70,7 @@
 
 ## Recorded-as-Cast（6 チェック）
 
-包含証明と整合性証明は、投票時の `voteReceipt` と `userVote.proof` を使います。まず `leafIndex`、`treeSize`、`bulletinRootAtCast` がレシートと整合することを確認します。完全な投票時証跡が取得できない場合は `not_run` です。部分的に壊れた証跡の受理を意味するものではありません。
+包含証明と整合性証明は、投票時の `voteReceipt` と `userVote.proof` を使います。まず、`leafIndex`、`treeSize`、`bulletinRootAtCast` がレシートと整合することを確認します。完全な投票時証跡を取得できない場合は `not_run` です。
 
 ### `recorded_commitment_in_bulletin`
 
@@ -82,29 +82,31 @@
 
 ### `recorded_root_at_cast_consistent`
 
-`recorded_consistency_proof` から派生します。整合性証明の成功が、投票時のツリーが最終ツリーの先頭部分として残っていることを裏付けます。
+`recorded_consistency_proof` から派生し、ブラウザでの比較を含めて同じ状態になります。整合性証明の成功が、投票時のツリーが最終ツリーの先頭部分として残っていることを裏付けます。
 
 ### `recorded_inclusion_proof`
 
-コミットメントと RFC 6962 の Merkle パスから投票時のルートを再計算し、レシートの `bulletinRootAtCast` と照合します。証明の `treeSize` は `voteReceipt.bulletinIndex + 1` と一致しなければなりません。
+コミットメントと Merkle パスから投票時のルートを再計算し、レシートの `bulletinRootAtCast` と照合します。証明の `treeSize` は `voteReceipt.bulletinIndex + 1` と一致しなければなりません。
 
 ### `recorded_consistency_proof`
 
-投票時と集計時のツリーサイズ・ルートが期待値と一致し、RFC 6962 の整合性証明が成立することを確認します。投票時の証明の `treeSize` は包含証明と同じ条件です。
+投票時と集計時のツリーサイズ・ルートが期待値と一致し、[整合性証明](../protocol/ct-merkle.md#整合性証明consistency-proof)が成立することを確認します。投票時の証明の `treeSize` は包含証明と同じ条件です。
 
-証拠取得が `unavailable` なら `not_run`、`malformed` または `transport_failed` なら `failed` です。取得と形式検査を行った後の証拠を評価器へ渡すので、評価器自身は URL や認証情報を扱いません。
+証拠取得が `unavailable` なら `not_run`、`malformed` または `transport_failed` なら `failed` です。URL と認証情報を扱うのは取得の処理で、評価器は取得の結果だけを受け取ります。
+
+ブラウザは、サーバーの結果を受け取ったあと、投票時に保存した `voteId`、`bulletinIndex`、`bulletinRootAtCast` を、応答の投票レシートと比較します。三つとも一致すれば、サーバーの結果をそのまま使います。一つでも違えば `failed` です。保存した記録か応答のレシートがなければ `not_run` で、サーバーの `failed` はそのまま残ります。CLI と開発環境の Smoke も、同じ比較を行います。
 
 ### `recorded_sth_third_party`
 
-設定したソースから取得した比較可能な STH 応答について、`matchingSources >= minMatches`（既定値 2）と、比較対象間の全会一致を要求します。単なる多数決ではありません。
+設定したソースから取得した比較可能な STH 応答について、`matchingSources >= minMatches`（既定値 2）と、比較対象間の全会一致を要求します。
 
 各応答の `sthDigest` をジャーナルの期待値と照合します。応答に `bulletinRoot` / `treeSize` がある場合は、それも照合します。設定済みソースの取得失敗、不正な応答、利用不能が一つでもあれば成功にしません。未設定なら `not_run`、設定した場合は必須確認です。
 
-外部 HTTPS 応答は `sthDigest` を必須とする flat object で、任意キーは `bulletinRoot` / `treeSize` / `timestamp` / `logId` だけです。指定された値は形式を検査し、未知キー、別名キー、API の wrapper を受理しません。同一オリジンの API テンプレートと外部 HTTPS の取得形式・独立性の違いは [STH ダイジェスト](../protocol/sth-digest.md)に示します。
+外部 HTTPS 応答は `sthDigest` を必須とする flat object で、任意キーは `bulletinRoot` / `treeSize` / `timestamp` / `logId` だけです。指定された値は型を検査し、未知キー、別名キー、API の wrapper は拒否します。同一オリジンの API テンプレートと外部 HTTPS の取得形式の違い、照合先の独立性、公開デモの設定は [STH ダイジェスト](../protocol/sth-digest.md)に示します。画面での名前は「STH 検証（設定した照合先と一致）」です。
 
 ## Counted-as-Recorded（10 チェック）
 
-公開入力は、形式検査を通した後、評価に必要な要約へ変換します。以下の「公開入力」は、この内部の確認済み要約を指します。検証 API がそのまま配布する値ではありません。
+公開入力は、形式検査を通した後、評価に必要な要約へ変換します。以下の「公開入力」は、この内部の確認済み要約を指します。
 
 ### `counted_input_sanity`
 
@@ -122,7 +124,7 @@
 
 表示する `tally.counts` と `verifiedTally` を候補ごとに比較し、後者の合計が表示側の `tally.totalVotes` と一致することを確認します。ジャーナルが存在して `totalVotes = 0` なら、一票も処理していないため `failed` です。
 
-表示集計を持たない評価入力では、ジャーナル内の `verifiedTally` の合計と `validVotes` の整合を確認します。必要な値もなければ `not_run` です。この内部の合計確認だけで、表示集計との比較を済ませたことにはなりません。正式な公開リソースの成功条件は、表示と証明側の両方を照合します。
+表示集計を持たない評価入力では、ジャーナル内の `verifiedTally` の合計と `validVotes` の整合を確認します。必要な値もなければ `not_run` です。公開リソースの成功条件では、表示集計と証明側の両方を照合します。
 
 ### `counted_missing_indices_zero`
 
@@ -130,7 +132,7 @@
 
 ジャーナルを省略した評価入力では、明示的な `excludedSlots`、次に `missingSlots + invalidPresentedSlots` の順で値を求めます。解決できないときはゼロを仮定せず `not_run` にします。正の除外数や異常なジャーナルカウントは、STARK の待機状態より先に失敗と判定します。
 
-`rejectedRecords` はスロットの除外数を求める計算には使いません。ただし、[公開リソースの Verified 条件](gating-logic.md#公開-api-応答の整合性)では、この値もゼロを要求します。現行ジャーナルの形式は厳密に検査し、別のフィールド名から修復して評価することはありません。
+`rejectedRecords` は、スロットの除外数の計算の対象外です。ただし、[Verified の条件](gating-logic.md#公開-api-応答の整合性)では、この値もゼロであることを要求します。ジャーナルは、現行の形式だけを受け付けます。
 
 ### `counted_expected_vs_tree_size`
 
@@ -138,7 +140,7 @@
 
 ### `counted_election_manifest_consistent`
 
-マニフェストから `electionConfigHash` を再計算し、宣言値と照合します。そのうえで `electionId` と設定ハッシュが、セッション、公開入力、ジャーナルの対応値と矛盾しないことを確認します。マニフェストがなければ `not_run` です。
+マニフェストから `electionConfigHash` を再計算し、宣言値と照合します。そのうえで、`electionId` と設定ハッシュが、セッション、公開入力、ジャーナルの対応値と矛盾しないことを確認します。マニフェストがなければ `not_run` です。
 
 ### `counted_close_statement_consistent`
 
@@ -146,23 +148,23 @@
 
 ### `counted_my_vote_included`
 
-`includedBitmapRoot` に対する Merkle 証明を検証し、自票のインデックスのビットが 1 であることを確認します。証明に必要なレシート、ルート、ツリーサイズ、証明材料がなければ `not_run` です。
+`includedBitmapRoot` に対する Merkle 証明を検証し、自票のインデックスのビットが 1 であることを確認します。ビットが 0 の場合と、証明がルートに一致しない場合は `failed` です。証明に必要なレシート、ルート、ツリーサイズ、証明材料がなければ `not_run` です。
 
-`seenBitmapRoot` と対応する証明も利用できれば、「提示されて計上された」「提示されたが計上されなかった」「提示されなかった」を区別して説明します。証明を取得する API は `GET /api/sessions/:sessionId/finalizations/current/bitmap-proofs/:kind/:voteIndex` で、`kind` は `included` または `seen`、インデックスは当該セッションのユーザー票に限定します。
+`seenBitmapRoot` と対応する証明も利用できれば、「提示されて計上された」「提示されたが計上されなかった」「提示されなかった」を区別して説明します。検証 GET では、サーバーが保存済みのビットマップから証明を作って評価します。同じ証明材料は `GET /api/sessions/:sessionId/finalizations/current/bitmap-proofs/:kind/:voteIndex` でも取得できます。`kind` は `included` または `seen` で、インデックスは当該セッションのユーザー票に限定します。
 
 ### `counted_input_commitment_match`
 
-公開入力から再計算した値を、ジャーナルの `inputCommitment` と比較します。ジャーナルが省略された評価入力では、別途渡された同名の値を使います。入力、比較値、再計算値がなければ `not_run` です。[対象フィールドと正準エンコーディング](../protocol/input-commitment.md)が一致することを確認し、JSON 全体のハッシュとして扱いません。
+公開入力から再計算した値を、ジャーナルの `inputCommitment` と比較します。ジャーナルが省略された評価入力では、別途渡された同名の値を使います。入力、比較値、再計算値がなければ `not_run` です。比較するのは、[対象フィールドの正準エンコーディング](../protocol/input-commitment.md)から計算したハッシュです。
 
 ## STARK Verification（2 チェック）
 
 ### `stark_image_id_match`
 
-STARK の成功後、期待 Image ID、検証サービスが確認したレシートの Image ID、ホストの主張値が整合することを確認します。ホストの JSON に書かれた値だけを、検証済み ID とみなしません。レポートに必要な値がない場合を含む条件は [Image ID](../zkvm/image-id.md)に示します。
+STARK の成功後、期待 Image ID、検証サービスが確認したレシートの Image ID、ホストの主張値が整合することを確認します。ID の形式が不正な場合と、ホストの主張値どうしが食い違う場合は `failed` です。それ以外で、レポートやその期待 Image ID がない場合、またはレシートの Image ID の項目がない場合は `not_run` です。レポートがレシートの Image ID を null と報告した場合は `failed` です。期待値の決め方は [Image ID](../zkvm/image-id.md)に示します。
 
 ### `stark_receipt_verify`
 
-Rust 検証サービスが `Receipt::verify(expectedImageId)` を実行した結果を反映します。`dev_mode` の正規化と最終表示の制限は [STARK 検証のゲーティング](gating-logic.md#stark-検証のゲーティング)に従います。
+保存された検証状態を反映します。本番用レシートでの成功は、`Receipt::verify(expectedImageId)` が成功し、レシート内のジャーナルが、チェックの使う保存済みジャーナルと一致したことを表します。`failed` には、この二つの失敗のほか、その前に行うメタデータの照合の失敗と、ワーカーが再試行を使い切った場合を含みます。mock の同期実行では、API が作る `dev_mode` の結果を使います。`dev_mode` の正規化と最終表示の制限は [STARK 検証のゲーティング](gating-logic.md#stark-検証のゲーティング)に従います。
 
 ## STARK 結果への依存
 
@@ -175,7 +177,7 @@ Rust 検証サービスが `Receipt::verify(expectedImageId)` を実行した結
 - `counted_my_vote_included`
 - `counted_input_commitment_match`
 
-`counted_missing_indices_zero` も STARK に依存しますが、異常カウントや正の除外数が分かれば先に `failed` にします。公開入力の形式と二つの重複確認は、STARK の完了前に評価できます。
+`counted_missing_indices_zero` も STARK に依存しますが、異常カウントや正の除外数が分かれば先に `failed` にします。公開入力の形式と二つの重複確認は、STARK の状態に関係なく評価します。
 
 ## チェックステータスの解決
 
@@ -187,6 +189,6 @@ Rust 検証サービスが `Receipt::verify(expectedImageId)` を実行した結
 | `success` | 確認成功                               |
 | `failed`  | 確認失敗                               |
 
-各チェックは独立した永続状態機械ではなく、その時点の証拠から再評価する結果です。証拠や STARK の状態が更新されると、`not_run` / `pending` から `success` / `failed` へ直接変わることがあります。
+各チェックの状態は、その時点の証拠から毎回評価し直した結果です。証拠や STARK の状態が更新されると、`not_run` / `pending` から `success` / `failed` へ直接変わることがあります。
 
 <!-- source: packages/verification/src/verification/verification-checks.ts, packages/verification/src/verification/build-verification-checks.ts, packages/verification/src/verification/engine/evaluate-checks.ts, packages/verification/src/verification/verification-summary.ts, packages/verification/src/verification/excluded-count.ts, packages/verification/src/verification/fail-closed-status.ts -->

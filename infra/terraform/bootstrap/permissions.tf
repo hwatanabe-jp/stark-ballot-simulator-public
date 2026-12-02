@@ -5,7 +5,7 @@ locals {
   lock_object           = "${local.state_object}.tflock"
   frontend              = "arn:aws:s3:::${local.deployment_shared_names.frontendBucket}"
   proofs                = "arn:aws:s3:::${local.deployment_shared_names.proofBucket}"
-  secret_prefix         = "arn:aws:secretsmanager:${local.region}:${local.account}:secret:${local.deployment_shared_names.runtimeSecretReferencePrefix}"
+  secret_prefix         = "arn:aws:ssm:${local.region}:${local.account}:parameter${local.deployment_shared_names.runtimeSecretReferencePrefix}"
   parameter_prefix      = "arn:aws:ssm:${local.region}:${local.account}:parameter${local.deployment_shared_names.runtimeConfigReferencePrefix}"
   runtime_prefix        = local.deployment_shared_names.runtimeNamePrefix
   runtime_role_patterns = [for prefix in [local.runtime_prefix, local.deployment_shared_names.signatureRuntimeNamePrefix] : "arn:aws:iam::${local.account}:role/${prefix}-*"]
@@ -16,7 +16,7 @@ locals {
   verifier_boundary_arn = "arn:aws:iam::${local.account}:policy/${local.deployment_shared_names.signatureVerifierPermissionsBoundary}"
   email_paths           = [for name in ["invariant-email", "ops-actionable-email"] : "arn:aws:ssm:${local.region}:${local.account}:parameter/${local.deployment_target.stateNamespace}/observability/${name}"]
   app_services          = ["lambda:*", "states:*", "cloudfront:*", "apigateway:*", "dynamodb:*", "sqs:*", "sns:*", "logs:*", "cloudwatch:*", "events:*"]
-  reads                 = ["acm:Describe*", "acm:List*", "lambda:Get*", "lambda:List*", "states:Describe*", "states:List*", "states:ValidateStateMachineDefinition", "cloudfront:DescribeFunction", "cloudfront:Get*", "cloudfront:List*", "apigateway:GET", "dynamodb:Describe*", "dynamodb:List*", "sqs:GetQueue*", "sqs:List*", "sns:Get*", "sns:List*", "logs:Describe*", "logs:List*", "logs:GetLogDelivery", "cloudwatch:Describe*", "cloudwatch:GetDashboard", "cloudwatch:List*", "events:Describe*", "events:List*", "ec2:Describe*", "ssm:DescribeParameters", "ssm:ListTagsForResource", "secretsmanager:DescribeSecret", "iam:GetRole*", "iam:GetPolicy*", "iam:List*", "kms:DescribeKey", "kms:GetKey*", "kms:GetPublicKey", "kms:List*"]
+  reads                 = ["acm:Describe*", "acm:List*", "lambda:Get*", "lambda:List*", "states:Describe*", "states:List*", "states:ValidateStateMachineDefinition", "cloudfront:DescribeFunction", "cloudfront:Get*", "cloudfront:List*", "apigateway:GET", "dynamodb:Describe*", "dynamodb:List*", "sqs:GetQueue*", "sqs:List*", "sns:Get*", "sns:List*", "logs:Describe*", "logs:List*", "logs:GetLogDelivery", "cloudwatch:Describe*", "cloudwatch:GetDashboard", "cloudwatch:List*", "events:Describe*", "events:List*", "ec2:Describe*", "ssm:DescribeParameters", "ssm:ListTagsForResource", "iam:GetRole*", "iam:GetPolicy*", "iam:List*", "kms:DescribeKey", "kms:GetKey*", "kms:GetPublicKey", "kms:List*"]
   ecr_read              = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:DescribeImages", "ecr:DescribeImageSigningStatus", "ecr:GetDownloadUrlForLayer", "ecr:GetRepositoryPolicy"]
   build_io = { for role in keys(local.role_names) : role => concat([
     { Effect = "Allow", Action = ["codeconnections:UseConnection", "codestar-connections:UseConnection"], Resource = aws_codeconnections_connection.source[0].arn },
@@ -36,8 +36,8 @@ locals {
     { Effect = "Allow", Action = ["s3:GetObject"], Resource = local.state_object },
     { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource = local.lock_object },
     { Effect = "Allow", Action = ["kms:Decrypt", "kms:GenerateDataKey", "kms:Encrypt", "kms:DescribeKey"], Resource = aws_kms_key.state.arn, Condition = { StringEquals = { "kms:ViaService" = "s3.${local.region}.amazonaws.com" } } },
-    { Effect = "Allow", Action = ["ssm:GetParameter", "ssm:GetParameters"], Resource = [local.parameter_prefix, "${local.parameter_prefix}/*", "${trimsuffix(local.parameter_prefix, "/config")}/*"] },
-    { Effect = "Allow", Action = ["secretsmanager:GetResourcePolicy"], Resource = "${local.secret_prefix}/log-ip-hash-salt-??????" },
+    { Effect = "Allow", Action = ["ssm:GetParameter", "ssm:GetParameters"], Resource = "${local.parameter_prefix}/*" },
+    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = "${trimsuffix(local.parameter_prefix, "/config")}/*_*", Condition = { StringEquals = { "aws:ResourceTag/ConfigClass" = "runtime-non-secret" } } },
     { Effect = "Allow", Action = local.ecr_read, Resource = local.prover_repo_arn }
   ]
   machine_grants = {
@@ -51,7 +51,6 @@ locals {
     plan = concat(local.terraform_read, [
       { Effect = "Allow", Action = local.reads, Resource = "*" },
       { Effect = "Allow", Action = ["s3:GetBucket*", "s3:GetEncryptionConfiguration", "s3:GetLifecycleConfiguration", "s3:GetAccelerateConfiguration", "s3:GetReplicationConfiguration", "s3:ListTagsForResource", "s3:ListBucket"], Resource = [local.frontend, local.proofs] },
-      { Effect = "Deny", Action = ["ssm:GetParameter*"], Resource = "arn:aws:ssm:${local.region}:${local.account}:parameter${local.deployment_shared_names.runtimeSecretReferencePrefix}/*" },
       { Effect = "Deny", Action = ["s3:*", "kms:*"], Resource = [local.state_bucket, "${local.state_bucket}/*", aws_kms_key.state.arn], Condition = { ArnNotEquals = { "codebuild:ProjectArn" = local.project_arns.Plan } } },
       { Effect = "Deny", NotAction = [
         "sts:GetCallerIdentity", "codeconnections:UseConnection", "codestar-connections:UseConnection", "logs:CreateLogStream", "logs:PutLogEvents",
@@ -65,7 +64,7 @@ locals {
       { Effect = "Allow", Action = ["events:PutEvents"], Resource = "arn:aws:events:${local.region}:${local.account}:event-bus/default", Condition = { StringEquals = { "events:source" = "stark-ballot.observability", "events:detail-type" = "Accepted Deployment" }, ArnEquals = { "codebuild:ProjectArn" = local.project_arns.Smoke } } },
       { Effect = "Allow", Action = ["ecr:GetAuthorizationToken"], Resource = "*" },
       { Effect = "Allow", Action = ["signer:GetRevocationStatus"], Resource = [local.signer_arn, "arn:aws:signer:${local.region}:${local.account}:/signing-jobs/*"] },
-      { Effect = "Allow", Action = ["secretsmanager:GetSecretValue"], Resource = "${local.secret_prefix}/expected-origin-verify-header-??????", Condition = { ArnEquals = { "codebuild:ProjectArn" = local.project_arns.Plan } } },
+      { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = "${local.secret_prefix}/expected-origin-verify-header", Condition = { ArnEquals = { "codebuild:ProjectArn" = local.project_arns.Plan } } },
       { Effect = "Allow", Action = ["s3:PutObject"], Resource = "${local.artifact}/lambda/*", Condition = { ArnEquals = { "codebuild:ProjectArn" = local.project_arns.Plan } } },
       { Effect = "Allow", Action = ["s3:GetObjectVersion"], Resource = "${local.artifact}/lambda/*" }
       ], var.deployment_environment == "develop" ? [{
@@ -109,7 +108,7 @@ resource "aws_iam_policy" "apply_boundary" {
   name = "${local.prefix}-apply-boundary"
   policy = jsonencode({ Version = "2012-10-17", Statement = [
     { Effect = "Allow", Action = "*", Resource = "*" },
-    { Effect = "Deny", Action = ["ssm:GetParameter*", "ssm:PutParameter", "ssm:DeleteParameter*"], Resource = "arn:aws:ssm:${local.region}:${local.account}:parameter${local.deployment_shared_names.runtimeSecretReferencePrefix}/*" },
+    { Effect = "Deny", Action = ["ssm:GetParameter*", "ssm:PutParameter", "ssm:DeleteParameter*", "ssm:AddTagsToResource", "ssm:RemoveTagsFromResource"], Resource = "arn:aws:ssm:${local.region}:${local.account}:parameter${local.deployment_shared_names.runtimeSecretReferencePrefix}/*" },
     { Effect = "Deny", Action = ["ssm:PutParameter", "ssm:DeleteParameter*", "ssm:AddTagsToResource", "ssm:RemoveTagsFromResource"], Resource = "${local.parameter_prefix}/*" },
     { Effect = "Deny", Action = ["iam:CreateRole", "iam:PutRolePermissionsBoundary"], Resource = local.operator_role, Condition = { ArnNotEquals = { "iam:PermissionsBoundary" = local.operator_policy } } },
     { Effect = "Deny", Action = ["iam:CreateRole", "iam:PutRolePermissionsBoundary"], Resource = local.verifier_role, Condition = { ArnNotEquals = { "iam:PermissionsBoundary" = local.verifier_boundary_arn } } },
@@ -117,7 +116,7 @@ resource "aws_iam_policy" "apply_boundary" {
     { Effect = "Deny", Action = ["s3:*"], Resource = [local.state_bucket, "${local.state_bucket}/*", "${local.artifact}/*/Plan/*", "${local.artifact}/lambda/*"], Condition = { ArnEquals = { "codebuild:ProjectArn" = local.project_arns.Static } } },
     { Effect = "Deny", Action = ["s3:PutObject*"], NotResource = "${local.frontend}/*", Condition = { ArnEquals = { "codebuild:ProjectArn" = local.project_arns.Static } } },
     { Effect = "Deny", Action = ["iam:*"], Resource = concat(values(local.role_arns), ["arn:aws:iam::${local.account}:policy/${local.prefix}-*", "arn:aws:iam::${local.account}:role/aws-reserved/*", "arn:aws:iam::${local.account}:role/${local.runtime_prefix}-gateway-logs"]) },
-    { Effect = "Deny", Action = ["iam:DeleteRolePermissionsBoundary", "iam:CreatePolicyVersion", "iam:SetDefaultPolicyVersion", "iam:CreateAccessKey", "iam:CreateUser", "iam:CreatePolicy", "sts:AssumeRole", "codebuild:Start*", "codepipeline:*", "organizations:*", "account:*", "kms:Sign", "sns:SetSMSAttributes", "logs:PutAccountPolicy", "logs:DeleteAccountPolicy", "cloudwatch:PutManagedInsightRules", "dynamodb:UpdateGlobalTableSettings", "s3:PutAccountPublicAccessBlock", "ecr:PutRegistry*", "ecr:PutSigningConfiguration", "lambda:PutAccount*", "secretsmanager:GetSecretValue", "secretsmanager:BatchGetSecretValue", "secretsmanager:PutSecretValue"], Resource = "*" },
+    { Effect = "Deny", Action = ["iam:DeleteRolePermissionsBoundary", "iam:CreatePolicyVersion", "iam:SetDefaultPolicyVersion", "iam:CreateAccessKey", "iam:CreateUser", "iam:CreatePolicy", "sts:AssumeRole", "codebuild:Start*", "codepipeline:*", "organizations:*", "account:*", "kms:Sign", "sns:SetSMSAttributes", "logs:PutAccountPolicy", "logs:DeleteAccountPolicy", "cloudwatch:PutManagedInsightRules", "dynamodb:UpdateGlobalTableSettings", "s3:PutAccountPublicAccessBlock", "ecr:PutRegistry*", "ecr:PutSigningConfiguration", "lambda:PutAccount*"], Resource = "*" },
     { Effect = "Deny", Action = ["dynamodb:BatchGetItem", "dynamodb:BatchWriteItem", "dynamodb:DeleteItem", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:Scan", "dynamodb:UpdateItem", "dynamodb:Transact*", "dynamodb:PartiQL*", "dynamodb:ExecuteStatement", "dynamodb:ExecuteTransaction"], Resource = "*" },
     { Effect = "Deny", Action = ["apigateway:PATCH", "apigateway:PUT", "apigateway:DELETE", "apigateway:POST"], Resource = "arn:aws:apigateway:*::/account" },
     { Effect = "Deny", NotAction = ["s3:ListBucket", "s3:GetBucketLocation"], Resource = local.state_bucket },
@@ -132,8 +131,9 @@ resource "aws_iam_policy" "runtime_boundary" {
   policy = jsonencode({ Version = "2012-10-17", Statement = [
     { Effect = "Allow", Action = ["lambda:InvokeFunction", "dynamodb:GetItem", "dynamodb:Scan", "dynamodb:Query", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:ConditionCheckItem", "dynamodb:DescribeTable", "states:DescribeExecution", "states:StartExecution", "states:StopExecution", "sqs:SendMessage", "sqs:ReceiveMessage", "sqs:GetQueueAttributes", "sqs:ChangeMessageVisibility", "sqs:DeleteMessage", "logs:CreateLogStream", "logs:PutLogEvents", "logs:*LogDelivery", "logs:ListLogDeliveries", "logs:DescribeLogGroups", "logs:DescribeResourcePolicies", "logs:PutResourcePolicy", "kms:Decrypt", "kms:DescribeKey", "kms:GenerateDataKey", "kms:Encrypt", "kms:ReEncrypt*"], Resource = "*" },
     { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = "${local.parameter_prefix}/*" },
-    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = "${trimsuffix(local.parameter_prefix, "/config")}/*", Condition = { StringEquals = { "aws:ResourceTag/ConfigClass" = "runtime-non-secret" } } },
-    { Effect = "Allow", Action = ["secretsmanager:GetSecretValue"], Resource = "${local.secret_prefix}/*" },
+    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = "${trimsuffix(local.parameter_prefix, "/config")}/*_*", Condition = { StringEquals = { "aws:ResourceTag/ConfigClass" = "runtime-non-secret" } } },
+    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = [for name in ["session-capability-secret", "vote-secret-encryption-key", "expected-origin-verify-header", "log-ip-hash-salt"] : "${local.secret_prefix}/${name}"] },
+    { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = "${local.secret_prefix}/turnstile-secret-key", Condition = { ArnEquals = { "aws:PrincipalArn" = "arn:aws:iam::${local.account}:role/${local.runtime_prefix}-api-role" } } },
     { Effect = "Allow", Action = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:ListBucket"], Resource = [local.proofs, "${local.proofs}/sessions/*"] }
   ] })
 }

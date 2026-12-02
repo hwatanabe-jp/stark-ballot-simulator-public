@@ -1,11 +1,13 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { VERIFICATION_CHECK_DEFINITIONS, type VerificationCheck } from '@stark-ballot/verification/checks';
+import { t, type TranslationKey } from '@stark-ballot/web/i18n';
+import { en } from '@stark-ballot/web/i18n/translations/en';
 import { UnifiedVerificationCard } from './UnifiedVerificationCard';
 
 vi.mock('@stark-ballot/web/hooks', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: TranslationKey) => t('en', key),
   }),
 }));
 
@@ -39,7 +41,36 @@ const baseDownload = {
   onDownload: vi.fn(),
 };
 
+const stepsCard = en.pages.verify.stepsCard;
+
 describe('UnifiedVerificationCard', () => {
+  it('distinguishes authenticated exclusion from an unresolved inclusion check with the same note key', () => {
+    const card = (status: 'failed' | 'not_run') => (
+      <UnifiedVerificationCard
+        summary={null}
+        verificationChecks={[
+          {
+            id: 'counted_my_vote_included',
+            status,
+            evidence: 'zk',
+            inputs: [],
+            noteKey: 'pages.verify.stepsCard.notes.myVoteIncluded.excluded',
+          },
+        ]}
+        starkGateStatus="failed"
+        visibleStepCount={3}
+        sequenceComplete={true}
+        stepStatusMap={baseStepStatusMap}
+        download={baseDownload}
+      />
+    );
+    const { rerender } = render(card('failed'));
+    const row = within(screen.getByTestId('check-counted_my_vote_included'));
+    expect(row.getByText(stepsCard.notes.myVoteIncluded.excludedCauseUnknown)).toBeInTheDocument();
+    rerender(card('not_run'));
+    expect(row.getByText(stepsCard.notes.myVoteIncluded.excluded)).toBeInTheDocument();
+  });
+
   it('shows only present, route-permitted evidence and keeps the selection until toggled', () => {
     knowledgeItems.push(
       { key: 'user.commitment', value: 'a'.repeat(64), isNew: false, addedAt: 1 },
@@ -98,6 +129,31 @@ describe('UnifiedVerificationCard', () => {
     expect(screen.getByTestId('check-cast_receipt_present')).toHaveAttribute('data-status', 'pending');
   });
 
+  it.each([
+    ['pending', 'zk', '1/2', stepsCard.status.pending],
+    ['running', 'zk', '1/2', stepsCard.status.running],
+    ['failed', 'zk', '1/2', stepsCard.status.failed],
+    ['success', 'zk', '2/2', stepsCard.status.success],
+    ['success', 'demo', '2/2', stepsCard.evidence.demo],
+  ] as const)('names the category heading for a %s receipt with %s evidence', (status, evidence, count, label) => {
+    render(
+      <UnifiedVerificationCard
+        summary={null}
+        verificationChecks={[
+          { id: 'stark_image_id_match', status: 'success', evidence: 'zk', inputs: [] },
+          { id: 'stark_receipt_verify', status, evidence, inputs: [] },
+        ]}
+        visibleStepCount={4}
+        sequenceComplete={false}
+        stepStatusMap={baseStepStatusMap}
+        download={baseDownload}
+      />,
+    );
+
+    const name = `${stepsCard.categories.starkVerification.title} ${count} ${label}`;
+    expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
+  });
+
   it('renders a localized fallback message for operational step errors', () => {
     render(
       <UnifiedVerificationCard
@@ -115,7 +171,7 @@ describe('UnifiedVerificationCard', () => {
       />,
     );
 
-    expect(screen.getByText('pages.verify.stepsCard.errors.generic')).toBeInTheDocument();
+    expect(screen.getByText(stepsCard.errors.generic)).toBeInTheDocument();
   });
 
   it('does not show fallback message for integrity failures', () => {
@@ -132,7 +188,7 @@ describe('UnifiedVerificationCard', () => {
       />,
     );
 
-    expect(screen.queryByText('pages.verify.stepsCard.errors.generic')).not.toBeInTheDocument();
+    expect(screen.queryByText(stepsCard.errors.generic)).not.toBeInTheDocument();
   });
 
   it('renders status badges for verification items', () => {
@@ -150,7 +206,7 @@ describe('UnifiedVerificationCard', () => {
     );
 
     const item = screen.getByTestId('check-cast_receipt_present');
-    expect(within(item).getByText('pages.verify.stepsCard.status.pending')).toBeInTheDocument();
+    expect(within(item).getByText(stepsCard.status.pending)).toBeInTheDocument();
   });
 
   it('renders demo-only summaries as non-verified warning summaries', () => {
@@ -205,8 +261,8 @@ describe('UnifiedVerificationCard', () => {
     const row = screen.getByTestId('check-stark_receipt_verify');
     expect(row).toHaveAttribute('data-status', 'success');
     expect(row).toHaveAttribute('data-visual-status', 'demo');
-    expect(within(row).getAllByText('pages.verify.stepsCard.evidence.demo')).toHaveLength(2);
-    expect(within(row).queryByText('pages.verify.stepsCard.status.success')).not.toBeInTheDocument();
+    expect(within(row).getAllByText(stepsCard.evidence.demo)).toHaveLength(2);
+    expect(within(row).queryByText(stepsCard.status.success)).not.toBeInTheDocument();
     expect(screen.getByTestId('step-stark_verification')).toHaveAttribute('data-visual-status', 'demo');
   });
 
@@ -258,8 +314,8 @@ describe('UnifiedVerificationCard', () => {
     const row = screen.getByTestId('check-stark_receipt_verify');
     expect(row).toHaveAttribute('data-status', 'pending');
     expect(row).toHaveAttribute('data-visual-status', 'pending');
-    expect(within(row).getByText('pages.verify.stepsCard.status.pending')).toBeInTheDocument();
-    expect(within(row).queryByText('pages.verify.stepsCard.status.success')).not.toBeInTheDocument();
+    expect(within(row).getByText(stepsCard.status.pending)).toBeInTheDocument();
+    expect(within(row).queryByText(stepsCard.status.success)).not.toBeInTheDocument();
     expect(screen.getByTestId('step-stark_verification')).not.toHaveAttribute('data-status', 'success');
     expect(screen.getByTestId('step-stark_verification')).not.toHaveAttribute('data-visual-status', 'success');
   });

@@ -255,6 +255,7 @@ describe('finalizeSync (scenario overrides)', () => {
       }),
     );
     if (result.ok) {
+      expect(createBundle.mock.calls[0]?.[0].expectedJournal).toEqual(result.value.finalizationResult.journal);
       expect(result.value.finalizationResult.journal.missingSlots).toBe(0);
       expect(result.value.finalizationResult.journal.invalidPresentedSlots).toBe(0);
       expect(result.value.finalizationResult.journal.validVotes).toBe(1);

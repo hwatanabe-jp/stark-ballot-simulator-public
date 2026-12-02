@@ -89,23 +89,6 @@ describe('guest-safe OpenAPI projection', () => {
     expect(record(record(bitmap['responses'])['304'])).not.toHaveProperty('content');
   });
 
-  it('documents only the mounted verification-read success variant', () => {
-    const document = buildOpenApiDocument(TARGET_API_ROUTE_CONTRACTS);
-    const verification = operation(
-      document,
-      '/sessions/{sessionId}/finalizations/{finalizationId}/verification',
-      'get',
-    );
-    const response = record(record(verification['responses'])['200']);
-    const schema = record(record(record(response['content'])['application/json'])['schema']);
-    const data = record(record(schema['properties'])['data']);
-
-    expect(data).not.toHaveProperty('anyOf');
-    expect(record(record(data['properties'])['availability'])['const']).toBe('available');
-    expect(response['x-stark-ballot-mounted-success-projection']).toBe('available-only');
-    expect(record(verification['responses'])).toHaveProperty('500');
-  });
-
   it('retains exact declared errors including upstream-selected status', () => {
     const document = buildOpenApiDocument(TARGET_API_ROUTE_CONTRACTS);
     const createSession = operation(document, '/sessions', 'post');

@@ -10,8 +10,8 @@ identifies the pinned Terraform and AWS CLI versions and their policy checks.
 
 ## Backend rendering
 
-Run [the backend renderer](../../scripts/terraform/render-backend-config.sh) with `TERRAFORM_ACCOUNT_ALIAS`,
-`TERRAFORM_DEPLOYMENT_ENVIRONMENT` and `TERRAFORM_STATE_SCOPE` in the shell or an explicit `--env-file`.
+The [backend renderer](../../scripts/terraform/render-backend-config.sh) reads `TERRAFORM_ACCOUNT_ALIAS`, `TERRAFORM_DEPLOYMENT_ENVIRONMENT` and `TERRAFORM_STATE_SCOPE`
+from the shell, filling unset values from the repository's `.env.local` by default or the file named by `--env-file`.
 The local template supplies none of these selectors. The renderer derives the region, bucket, backend key and
 KMS alias from the registered target and root. Explicit bucket and KMS values must match. The administrator's
 deployment helper renders from its exact-commit checkout independently of the developer's `.env.local`.
@@ -22,8 +22,8 @@ The administrator compares the deployed source and exact inputs with a local `te
 
 ## Secret and configuration boundary
 
-- Terraform owns secret containers and references. Operators supply runtime values through a protected channel.
-  The App plan reads `EXPECTED_ORIGIN_VERIFY_HEADER` for CloudFront. Protect state access like secret access.
+- The owner creates the five runtime secrets as standard SSM SecureStrings and maintains them through a protected channel. Foundation initializes the SSM session capability TTL to 86,400 seconds and the Turnstile site key placeholder, and ignores later changes to those values.
+  The App plan reads `EXPECTED_ORIGIN_VERIFY_HEADER` from its parameter for CloudFront. Protect state access like secret access.
 - The tracked develop keyset selects asymmetric KMS signers. CloudFront receives public keys, and develop
   Smoke may sign only with the paired issuer. Keep private signing material out of state, source and artifacts.
 - Lambda caches resolved references on cold start. Capability rotation requires draining sessions and recycling

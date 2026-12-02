@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { logger } from '@stark-ballot/diagnostics/logger';
 import { targetRuntimeProfile } from '@stark-ballot/runtime-config/env/test-support/runtimeProfileFixtures';
 
 const targetProfile = targetRuntimeProfile();
+vi.mock('@stark-ballot/diagnostics/logger', () => ({ logger: { info: vi.fn() } }));
 
 vi.mock('./s3-client', () => ({
   getS3Config: vi.fn(() => ({
@@ -23,7 +25,7 @@ describe('S3 downloads', () => {
     vi.mocked(getS3Client).mockReturnValue({ send } as never);
   });
 
-  it('sets ExpectedBucketOwner on full object downloads', async () => {
+  it('pins full downloads to their owner and logs their operation, hashed key and byte count', async () => {
     send.mockResolvedValueOnce({
       Body: (async function* stream() {
         await Promise.resolve();
@@ -52,6 +54,14 @@ describe('S3 downloads', () => {
     expect(command.input.ExpectedBucketOwner).toBe('123456789012');
     expect(command.input.IfMatch).toBe('"etag-1"');
     expect(command.input.VersionId).toBe('version-1');
+    const s3 = { operation: 'getObject', key_prefix: expect.stringMatching(/^key_[a-f0-9]{12}$/) };
+    expect(vi.mocked(logger.info).mock.calls).toEqual([
+      [expect.any(String), { s3 }],
+      [expect.any(String), { s3, bytes: 6 }],
+    ]);
+    const diagnostics = JSON.stringify(vi.mocked(logger.info).mock.calls);
+    expect(diagnostics).not.toContain(command.input.Bucket);
+    expect(diagnostics).not.toContain(command.input.Key);
   });
 
   it('sets ExpectedBucketOwner on metadata reads and range downloads', async () => {

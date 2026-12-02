@@ -1,7 +1,9 @@
+import { ErrorCode, getErrorMessage } from '@stark-ballot/api-contract/errors/apiErrors';
 import { admitSessionIdentity } from '@stark-ballot/web/session/identity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchCurrentFinalization, resolveFinalizationStatusErrorCode } from './finalizations';
+import { fetchCurrentFinalization, resolveFinalizationStatusErrorCode, startFinalization } from './finalizations';
 import { ApiClientError } from './client';
+import { createSession } from './sessions';
 import {
   clearPublicRuntimeEnvForTests,
   setPublicRuntimeEnvForTests,
@@ -41,6 +43,19 @@ describe('finalization resource client', () => {
 
   afterEach(() => {
     clearPublicRuntimeEnvForTests();
+  });
+
+  it('preserves the missing-session error from the mock API when starting finalization', async () => {
+    setPublicRuntimeEnvForTests('VITE_RUNTIME_PROFILE', 'local-demo');
+    const previousSession = await createSession({});
+    await createSession({});
+    const request = startFinalization(previousSession, { scenarioId: 'S0' });
+    await expect(request).rejects.toMatchObject({
+      name: 'ApiClientError',
+      status: 404,
+      responseBody: { error: { message: getErrorMessage(ErrorCode.SESSION_NOT_FOUND) } },
+    });
+    await expect(request.catch(resolveFinalizationStatusErrorCode)).resolves.toBe('SESSION_NOT_FOUND');
   });
 
   it('parses a successful current-finalization response', async () => {

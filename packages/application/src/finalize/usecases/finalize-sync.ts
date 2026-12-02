@@ -101,6 +101,7 @@ export async function finalizeSync(
       zkvmResult: zkVMResult,
       normalizedReceipt,
       expectedImageId: actualImageId,
+      expectedJournal: evidence.publicJournal,
       allowDevMode: input.allowDevMode,
       verificationMode: executor.type === 'mock' ? 'mock' : 'verify',
     });

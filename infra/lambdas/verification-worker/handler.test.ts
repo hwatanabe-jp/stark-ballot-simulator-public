@@ -1,3 +1,9 @@
+import {
+  createReceiptJournalMismatch,
+  hasNativeVerifier,
+  nativeVerifierPath,
+} from '@stark-ballot/test-support/testing/receipt-journal-fixture';
+import { createTestJournal } from '@stark-ballot/test-support/testing/test-helpers';
 import { resolveExpectedImageId } from '@stark-ballot/verification/image-id';
 import { loadPublicImageIdMapping } from '@stark-ballot/node-adapters/image-id-mapping';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
@@ -25,7 +31,7 @@ vi.mock('@stark-ballot/aws-adapters/aws/s3-download', () => ({
 }));
 
 vi.mock('@stark-ballot/node-adapters/verifier-service-client', () => ({
-  invokeVerifierService: vi.fn(),
+  verifyBundleJournal: vi.fn(),
 }));
 
 vi.mock('@stark-ballot/aws-adapters/aws/s3-upload', () => ({
@@ -51,13 +57,24 @@ vi.mock('@stark-ballot/aws-adapters/store/storeInstance', () => ({
 }));
 
 import { downloadFromS3 } from '@stark-ballot/aws-adapters/aws/s3-download';
-import { invokeVerifierService } from '@stark-ballot/node-adapters/verifier-service-client';
+import { verifyBundleJournal } from '@stark-ballot/node-adapters/verifier-service-client';
 import { uploadFileToS3 } from '@stark-ballot/aws-adapters/aws/s3-upload';
 import { logger } from '@stark-ballot/diagnostics/logger';
 import { hashKeyPrefixForLogging, hashSessionIdForLogging } from '@stark-ballot/diagnostics/logging';
 
 const mappedImageId = await resolveExpectedImageId(loadPublicImageIdMapping);
 const resolverModule = await import('@stark-ballot/aws-adapters/config/awsRuntimeConfigReferenceResolver');
+
+const committedJournal = createTestJournal({ totalExpected: 5, validVotes: 5 });
+
+function setCommittedFinalization(sessionId: string, finalizationId: string, journal = committedJournal) {
+  storeMocks.getCurrentFinalizationRecord.mockResolvedValue({
+    sessionId,
+    finalizationId,
+    state: { status: 'succeeded', finalizationId },
+    finalizationResult: { finalizationId, journal },
+  });
+}
 
 async function buildZipBuffer(entries: Record<string, unknown>): Promise<Buffer> {
   return await new Promise((resolve, reject) => {
@@ -142,6 +159,7 @@ describe('target verification-worker handler', () => {
   it('rejects a work item whose ImageID differs from the deployed mapping', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-async';
+    setCommittedFinalization(sessionId, finalizationId);
     const response = await handler({
       mode: 's3_bundle',
       sessionId,
@@ -151,12 +169,13 @@ describe('target verification-worker handler', () => {
     });
     expect(response).toMatchObject({ status: 'error', details: 'Expected ImageID differs from the deployed mapping' });
     expect(downloadFromS3).not.toHaveBeenCalled();
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
   });
 
   it('verifies and re-uploads Docker-shaped async bundles without metadata.json', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-async';
+    setCommittedFinalization(sessionId, finalizationId);
     const workDir = path.join('/tmp', 'verifier-work');
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
 
@@ -169,7 +188,7 @@ describe('target verification-worker handler', () => {
         'journal.json': { journal: true },
       }),
     );
-    vi.mocked(invokeVerifierService).mockImplementation(async ({ bundlePath, reportPath }) => {
+    vi.mocked(verifyBundleJournal).mockImplementation(async ({ bundlePath, reportPath }) => {
       const report = {
         status: 'success' as const,
         verifier_version: 'test',
@@ -223,8 +242,9 @@ describe('target verification-worker handler', () => {
       expect(response.s3).not.toHaveProperty('bundleUrl');
       expect(response.s3).not.toHaveProperty('expiresAt');
     }
-    expect(invokeVerifierService).toHaveBeenCalledWith(
+    expect(verifyBundleJournal).toHaveBeenCalledWith(
       expect.objectContaining({
+        expectedJournal: committedJournal,
         bundlePath: path.join(workDir, sessionId, finalizationId),
         reportPath: path.join(workDir, sessionId, finalizationId, 'verification.json'),
       }),
@@ -251,6 +271,7 @@ describe('target verification-worker handler', () => {
     async (privateMember) => {
       const sessionId = '550e8400-e29b-41d4-a716-446655440000';
       const finalizationId = `exec-private-${privateMember.replace('.json', '')}`;
+      setCommittedFinalization(sessionId, finalizationId);
       const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
       vi.mocked(downloadFromS3).mockResolvedValue(
         await buildZipBuffer({
@@ -276,7 +297,7 @@ describe('target verification-worker handler', () => {
         message: 'verifier-service execution failed',
         details: 'Verifier service execution failed',
       });
-      expect(invokeVerifierService).not.toHaveBeenCalled();
+      expect(verifyBundleJournal).not.toHaveBeenCalled();
       expect(uploadFileToS3).not.toHaveBeenCalled();
       expect(loggerErrorSpy).toHaveBeenCalledWith(
         '[VerificationWorker] Verifier service execution failed',
@@ -291,6 +312,7 @@ describe('target verification-worker handler', () => {
     async (member) => {
       const sessionId = '550e8400-e29b-41d4-a716-446655440000';
       const finalizationId = `exec-invalid-${member.replace('.json', '')}`;
+      setCommittedFinalization(sessionId, finalizationId);
       const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
       vi.mocked(downloadFromS3).mockResolvedValue(
         await buildZipBuffer({
@@ -312,7 +334,7 @@ describe('target verification-worker handler', () => {
       });
 
       expect(response.status).toBe('error');
-      expect(invokeVerifierService).not.toHaveBeenCalled();
+      expect(verifyBundleJournal).not.toHaveBeenCalled();
       expect(uploadFileToS3).not.toHaveBeenCalled();
     },
   );
@@ -331,7 +353,7 @@ describe('target verification-worker handler', () => {
     ).rejects.toThrow('Runtime configuration validation failed');
 
     expect(downloadFromS3).not.toHaveBeenCalled();
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
     expect(uploadFileToS3).not.toHaveBeenCalled();
     expect(loggerErrorSpy).toHaveBeenCalledWith('Runtime configuration is invalid', {
       event: 'config_invalid',
@@ -361,7 +383,7 @@ describe('target verification-worker handler', () => {
     });
     expect(JSON.stringify(loggerErrorSpy.mock.calls)).not.toContain(secretValue);
     expect(downloadFromS3).not.toHaveBeenCalled();
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
   });
 
   it('rejects caller-supplied workDir in target runtime before S3 or verifier work', async () => {
@@ -383,7 +405,7 @@ describe('target verification-worker handler', () => {
       details: 'workDir is not allowed by the target AWS runtime profile',
     });
     expect(downloadFromS3).not.toHaveBeenCalled();
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
     expect(uploadFileToS3).not.toHaveBeenCalled();
   });
 
@@ -405,13 +427,14 @@ describe('target verification-worker handler', () => {
       details: 'uploadToS3=false is not allowed by the target AWS runtime profile',
     });
     expect(downloadFromS3).not.toHaveBeenCalled();
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
     expect(uploadFileToS3).not.toHaveBeenCalled();
   });
 
   it('rejects foreign bundle keys before S3 or verifier work', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-async';
+    setCommittedFinalization(sessionId, finalizationId);
 
     const response = await handler({
       mode: 's3_bundle',
@@ -426,7 +449,7 @@ describe('target verification-worker handler', () => {
 
     expect(response.status).toBe('error');
     expect(downloadFromS3).not.toHaveBeenCalled();
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
     expect(uploadFileToS3).not.toHaveBeenCalled();
   });
 
@@ -450,7 +473,7 @@ describe('target verification-worker handler', () => {
         details: 'Invalid verifier invocation payload',
       });
       expect(downloadFromS3).not.toHaveBeenCalled();
-      expect(invokeVerifierService).not.toHaveBeenCalled();
+      expect(verifyBundleJournal).not.toHaveBeenCalled();
       expect(uploadFileToS3).not.toHaveBeenCalled();
     },
   );
@@ -458,6 +481,7 @@ describe('target verification-worker handler', () => {
   it('keeps verifier stderr, paths, and S3 keys out of runner error details', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-verifier-failure';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
     const leakedPath = `/tmp/verifier-work/${sessionId}/${finalizationId}/verification.json`;
     const leakedError = `verifier stderr: failed at ${leakedPath} while reading s3://${bundleKey}`;
@@ -471,7 +495,7 @@ describe('target verification-worker handler', () => {
         'journal.json': { journal: true },
       }),
     );
-    vi.mocked(invokeVerifierService).mockRejectedValue(new Error(leakedError));
+    vi.mocked(verifyBundleJournal).mockRejectedValue(new Error(leakedError));
 
     const response = await handler({
       mode: 's3_bundle',
@@ -524,6 +548,7 @@ describe('target verification-worker handler', () => {
   it('emits only closed verifier diagnostics carried by a failed invocation', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-bounded-verifier-failure';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
     const privateStderr = 's3://private-bucket/raw-session/input.json private receipt bytes';
 
@@ -536,7 +561,7 @@ describe('target verification-worker handler', () => {
         'journal.json': { journal: true },
       }),
     );
-    vi.mocked(invokeVerifierService).mockRejectedValue(
+    vi.mocked(verifyBundleJournal).mockRejectedValue(
       Object.assign(new Error(privateStderr), {
         diagnostics: {
           stderrCategory: 'truncated',
@@ -571,6 +596,7 @@ describe('target verification-worker handler', () => {
   it('processes SQS verification work and persists completed verification state', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-sqs-verification';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
 
     vi.mocked(downloadFromS3).mockResolvedValue(
@@ -582,7 +608,7 @@ describe('target verification-worker handler', () => {
         'journal.json': { journal: true },
       }),
     );
-    vi.mocked(invokeVerifierService).mockImplementation(async ({ bundlePath, reportPath }) => {
+    vi.mocked(verifyBundleJournal).mockImplementation(async ({ bundlePath, reportPath }) => {
       const report = {
         status: 'success' as const,
         verifier_version: 'test',
@@ -643,6 +669,7 @@ describe('target verification-worker handler', () => {
   it('fails closed when target runtime cannot access an optional private sidecar unexpectedly', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-sidecar-access';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
 
     vi.mocked(downloadFromS3).mockResolvedValue(
@@ -654,7 +681,7 @@ describe('target verification-worker handler', () => {
         'journal.json': { journal: true },
       }),
     );
-    vi.mocked(invokeVerifierService).mockImplementation(async ({ bundlePath, reportPath }) => {
+    vi.mocked(verifyBundleJournal).mockImplementation(async ({ bundlePath, reportPath }) => {
       const report = {
         status: 'success' as const,
         verifier_version: 'test',
@@ -694,6 +721,7 @@ describe('target verification-worker handler', () => {
   it('deduplicates repeated SQS work for the same finalization within one batch', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-sqs-duplicate';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
     const body = JSON.stringify({
       recordType: 'verification-work',
@@ -713,7 +741,7 @@ describe('target verification-worker handler', () => {
         'journal.json': { journal: true },
       }),
     );
-    vi.mocked(invokeVerifierService).mockImplementation(async ({ bundlePath, reportPath }) => {
+    vi.mocked(verifyBundleJournal).mockImplementation(async ({ bundlePath, reportPath }) => {
       const report = {
         status: 'success' as const,
         verifier_version: 'test',
@@ -741,18 +769,15 @@ describe('target verification-worker handler', () => {
 
     expect(response).toEqual({ batchItemFailures: [] });
     expect(downloadFromS3).toHaveBeenCalledTimes(1);
-    expect(invokeVerifierService).toHaveBeenCalledTimes(1);
+    expect(verifyBundleJournal).toHaveBeenCalledTimes(1);
     expect(storeMocks.completeVerificationResult).toHaveBeenCalledTimes(1);
   });
 
   it('skips post-completion SQS redelivery without rerunning the verifier', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-sqs-completed-redelivery';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
-    storeMocks.getCurrentFinalizationRecord.mockResolvedValue({
-      sessionId,
-      finalizationId,
-    });
     storeMocks.getVerificationResultRecord.mockResolvedValue({
       sessionId,
       finalizationId,
@@ -780,10 +805,34 @@ describe('target verification-worker handler', () => {
 
     expect(response).toEqual({ batchItemFailures: [] });
     expect(downloadFromS3).not.toHaveBeenCalled();
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
     expect(storeMocks.getCurrentFinalizationRecord).toHaveBeenCalledWith(sessionId);
     expect(storeMocks.getVerificationResultRecord).toHaveBeenCalledWith(sessionId, finalizationId);
     expect(storeMocks.recordAwsVerificationDeliveryMetadata).not.toHaveBeenCalled();
+    expect(storeMocks.completeVerificationResult).not.toHaveBeenCalled();
+  });
+
+  it('discards work without a committed finalization on both invocation paths', async () => {
+    const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+    const finalizationId = 'exec-missing';
+    const work = {
+      sessionId,
+      finalizationId,
+      bundleKey: `sessions/${sessionId}/${finalizationId}/bundle.zip`,
+      expectedImageId: mappedImageId,
+    };
+    expect(await handler({ mode: 's3_bundle', ...work })).toMatchObject({
+      status: 'error',
+      details: 'stale_finalization',
+    });
+    expect(
+      await handler({
+        Records: [
+          { messageId: 'missing', body: JSON.stringify({ recordType: 'verification-work', queuedAtMs: 1, ...work }) },
+        ],
+      }),
+    ).toEqual({ batchItemFailures: [] });
+    expect(downloadFromS3).not.toHaveBeenCalled();
     expect(storeMocks.completeVerificationResult).not.toHaveBeenCalled();
   });
 
@@ -792,10 +841,7 @@ describe('target verification-worker handler', () => {
     const staleFinalizationId = 'exec-sqs-stale-redelivery';
     const currentFinalizationId = 'exec-sqs-current';
     const bundleKey = `sessions/${sessionId}/${staleFinalizationId}/bundle.zip`;
-    storeMocks.getCurrentFinalizationRecord.mockResolvedValue({
-      sessionId,
-      finalizationId: currentFinalizationId,
-    });
+    setCommittedFinalization(sessionId, currentFinalizationId);
 
     const response = await handler({
       Records: [
@@ -815,16 +861,88 @@ describe('target verification-worker handler', () => {
 
     expect(response).toEqual({ batchItemFailures: [] });
     expect(downloadFromS3).not.toHaveBeenCalled();
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
     expect(storeMocks.getCurrentFinalizationRecord).toHaveBeenCalledWith(sessionId);
     expect(storeMocks.getVerificationResultRecord).not.toHaveBeenCalled();
     expect(storeMocks.recordAwsVerificationDeliveryMetadata).not.toHaveBeenCalled();
     expect(storeMocks.completeVerificationResult).not.toHaveBeenCalled();
   });
 
+  it.skipIf(!hasNativeVerifier)(
+    'binds direct and queued verification to the stored tally and publishes the terminal failure',
+    async () => {
+      const sessionId = '550e8400-e29b-41d4-a716-446655440000';
+      const finalizationId = 'exec-bound-journal';
+      const { receipt, receiptJournal, expectedJournal } = createReceiptJournalMismatch(mappedImageId);
+      storeMocks.getCurrentFinalizationRecord.mockResolvedValue({
+        sessionId,
+        finalizationId,
+        state: { status: 'succeeded', finalizationId },
+        finalizationResult: { finalizationId, journal: expectedJournal },
+      });
+      vi.mocked(downloadFromS3).mockResolvedValue(
+        await buildZipBuffer({
+          'receipt.json': receipt,
+          'journal.json': receiptJournal,
+          'public-input.json': {},
+          'election-manifest.json': {},
+          'close-statement.json': {},
+        }),
+      );
+      const native = await vi.importActual<typeof import('@stark-ballot/node-adapters/verifier-service-client')>(
+        '@stark-ballot/node-adapters/verifier-service-client',
+      );
+      vi.mocked(verifyBundleJournal).mockImplementation((options) =>
+        native.verifyBundleJournal({ ...options, binaryPath: nativeVerifierPath }),
+      );
+      let reportBytes: Buffer | undefined;
+      const upload = async ({ filePath }: { filePath: string }) => {
+        if (path.basename(filePath) === 'verification.json') reportBytes = await fs.readFile(filePath);
+        return { bucket: 'test', key: path.basename(filePath), success: true as const, uploadedAtMs: 1 };
+      };
+      const work = {
+        sessionId,
+        finalizationId,
+        bundleKey: `sessions/${sessionId}/${finalizationId}/bundle.zip`,
+        expectedImageId: mappedImageId,
+      };
+      const failedReport = {
+        status: 'failed',
+        dev_mode_receipt: true,
+        errors: expect.arrayContaining(['Receipt journal mismatch: verifiedTally']),
+      };
+      await vi.mocked(uploadFileToS3).withImplementation(upload, async () => {
+        expect(await handler({ mode: 's3_bundle', ...work })).toMatchObject({
+          verifierStatus: 'failed',
+          verificationReport: failedReport,
+        });
+        expect(
+          await handler({
+            Records: [
+              {
+                messageId: 'bound-journal',
+                body: JSON.stringify({ recordType: 'verification-work', queuedAtMs: 1, ...work }),
+              },
+            ],
+          }),
+        ).toEqual({ batchItemFailures: [] });
+      });
+      expect(storeMocks.completeVerificationResult).toHaveBeenCalledWith(
+        sessionId,
+        finalizationId,
+        expect.objectContaining({ status: 'failed', report: expect.objectContaining(failedReport) }),
+      );
+      const uploaded = JSON.parse(reportBytes?.toString('utf8') ?? 'null');
+      expect(uploaded).toMatchObject(failedReport);
+      const terminal = storeMocks.completeVerificationResult.mock.calls[0]?.[2];
+      expect(terminal.report.errors).toEqual(uploaded.errors);
+    },
+  );
+
   it('persists verifier-reported verification failure as a terminal completed result', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-sqs-verifier-failed';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
 
     vi.mocked(downloadFromS3).mockResolvedValue(
@@ -836,7 +954,7 @@ describe('target verification-worker handler', () => {
         'journal.json': { journal: true },
       }),
     );
-    vi.mocked(invokeVerifierService).mockImplementation(async ({ bundlePath, reportPath }) => {
+    vi.mocked(verifyBundleJournal).mockImplementation(async ({ bundlePath, reportPath }) => {
       const report = {
         status: 'failed' as const,
         verifier_version: 'test',
@@ -905,7 +1023,7 @@ describe('target verification-worker handler', () => {
 
     expect(response).toEqual({ batchItemFailures: [{ itemIdentifier: 'message-invalid' }] });
     expect(downloadFromS3).not.toHaveBeenCalled();
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
     expect(storeMocks.completeVerificationResult).not.toHaveBeenCalled();
     expect(loggerWarnSpy).toHaveBeenCalledWith('Invocation payload is invalid', {
       event: 'invocation_invalid',
@@ -932,12 +1050,13 @@ describe('target verification-worker handler', () => {
     });
     expect(JSON.stringify(loggerWarnSpy.mock.calls)).not.toContain(privateUri);
     expect(downloadFromS3).not.toHaveBeenCalled();
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
   });
 
   it('returns SQS retry for S3 download failures without persisting terminal failure', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-sqs-s3-download-failure';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
     vi.mocked(downloadFromS3).mockRejectedValueOnce(new Error('simulated S3 timeout'));
 
@@ -958,7 +1077,7 @@ describe('target verification-worker handler', () => {
     });
 
     expect(response).toEqual({ batchItemFailures: [{ itemIdentifier: 'message-s3-timeout' }] });
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
     expect(storeMocks.recordAwsVerificationDeliveryMetadata).not.toHaveBeenCalled();
     expect(storeMocks.completeVerificationResult).not.toHaveBeenCalled();
   });
@@ -966,6 +1085,7 @@ describe('target verification-worker handler', () => {
   it('returns SQS retry for verifier process failures without persisting terminal failure', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-sqs-verifier-process-failure';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
     vi.mocked(downloadFromS3).mockResolvedValue(
       await buildZipBuffer({
@@ -976,7 +1096,7 @@ describe('target verification-worker handler', () => {
         'journal.json': { journal: true },
       }),
     );
-    vi.mocked(invokeVerifierService).mockRejectedValueOnce(new Error('simulated verifier process failure'));
+    vi.mocked(verifyBundleJournal).mockRejectedValueOnce(new Error('simulated verifier process failure'));
 
     const response = await handler({
       Records: [
@@ -1002,6 +1122,7 @@ describe('target verification-worker handler', () => {
   it('returns SQS retry for verification artifact upload failures without persisting terminal failure', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-sqs-upload-failure';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
     vi.mocked(uploadFileToS3).mockRejectedValueOnce(new Error('simulated upload failure'));
     vi.mocked(downloadFromS3).mockResolvedValue(
@@ -1013,7 +1134,7 @@ describe('target verification-worker handler', () => {
         'journal.json': { journal: true },
       }),
     );
-    vi.mocked(invokeVerifierService).mockImplementation(async ({ bundlePath, reportPath }) => {
+    vi.mocked(verifyBundleJournal).mockImplementation(async ({ bundlePath, reportPath }) => {
       const report = {
         status: 'success' as const,
         verifier_version: 'test',
@@ -1056,6 +1177,7 @@ describe('target verification-worker handler', () => {
   it('persists terminal failed status on the final SQS retry before DLQ redrive', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-sqs-final-retry-failure';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
     vi.mocked(downloadFromS3).mockRejectedValueOnce(
       errorWithIdentity('TimeoutError', 's3://private-bucket/sessions/raw-session/input.json timed out'),
@@ -1081,7 +1203,7 @@ describe('target verification-worker handler', () => {
     });
 
     expect(response).toEqual({ batchItemFailures: [{ itemIdentifier: 'message-final-s3-timeout' }] });
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
     expect(storeMocks.recordAwsVerificationDeliveryMetadata).not.toHaveBeenCalled();
     expect(storeMocks.completeVerificationResult).toHaveBeenCalledWith(sessionId, finalizationId, {
       status: 'failed',
@@ -1096,6 +1218,7 @@ describe('target verification-worker handler', () => {
   ] as const)('persists the closed %s download category after retry exhaustion', async (errorName, category) => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = `exec-sqs-${category.replaceAll('_', '-')}`;
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
     const privateMessage = 's3://private-bucket/sessions/raw-session/input.json token=private-runtime-secret';
     vi.mocked(downloadFromS3).mockRejectedValueOnce(errorWithIdentity(errorName, privateMessage));
@@ -1128,6 +1251,7 @@ describe('target verification-worker handler', () => {
   it('persists corrupt_bundle for extraction failure without storing bundle bytes or exception text', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-sqs-corrupt-bundle';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
     const privateBytes = 'not-a-zip private-opening=0x1234';
     vi.mocked(downloadFromS3).mockResolvedValueOnce(Buffer.from(privateBytes));
@@ -1150,7 +1274,7 @@ describe('target verification-worker handler', () => {
     });
 
     expect(response).toEqual({ batchItemFailures: [{ itemIdentifier: 'message-corrupt-bundle' }] });
-    expect(invokeVerifierService).not.toHaveBeenCalled();
+    expect(verifyBundleJournal).not.toHaveBeenCalled();
     expect(storeMocks.completeVerificationResult).toHaveBeenCalledWith(sessionId, finalizationId, {
       status: 'failed',
       failureCategory: 'corrupt_bundle',
@@ -1161,6 +1285,7 @@ describe('target verification-worker handler', () => {
   it('persists verifier_crash for a verifier process failure after retry exhaustion', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-sqs-verifier-crash';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
     const privateMessage = 'verifier stderr: private receipt bytes 0x1234';
     vi.mocked(downloadFromS3).mockResolvedValueOnce(
@@ -1172,7 +1297,7 @@ describe('target verification-worker handler', () => {
         'journal.json': { journal: true },
       }),
     );
-    vi.mocked(invokeVerifierService).mockRejectedValueOnce(new Error(privateMessage));
+    vi.mocked(verifyBundleJournal).mockRejectedValueOnce(new Error(privateMessage));
 
     const response = await handler({
       Records: [
@@ -1202,6 +1327,7 @@ describe('target verification-worker handler', () => {
   it('returns the message to SQS retry when final state persistence fails after verifier success', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const finalizationId = 'exec-sqs-store-timeout';
+    setCommittedFinalization(sessionId, finalizationId);
     const bundleKey = `sessions/${sessionId}/${finalizationId}/bundle.zip`;
     storeMocks.completeVerificationResult.mockRejectedValueOnce(new Error('simulated store timeout'));
 
@@ -1214,7 +1340,7 @@ describe('target verification-worker handler', () => {
         'journal.json': { journal: true },
       }),
     );
-    vi.mocked(invokeVerifierService).mockImplementation(async ({ bundlePath, reportPath }) => {
+    vi.mocked(verifyBundleJournal).mockImplementation(async ({ bundlePath, reportPath }) => {
       const report = {
         status: 'success' as const,
         verifier_version: 'test',

@@ -7,7 +7,6 @@ import {
   PathSessionCapabilityHeadersSchema,
   SessionResponseSchema,
   StandardErrorResponseSchema,
-  VerificationResourceResponseSchema,
   VoteRequestSchema,
   VoteResponseSchema,
   apiResponseSchema,
@@ -320,27 +319,6 @@ describe('public JSON and voting resource contract', () => {
           distributionKind: 'observed',
         },
         meta: META,
-      }).success,
-    ).toBe(false);
-  });
-
-  it('models unavailable verification as an explicit success-data discriminator', () => {
-    const response = {
-      data: {
-        availability: 'corrupt',
-        finalizationId: 'finalization-1',
-        reason: 'invalid_artifact',
-        message: 'Verification artifact is invalid',
-      },
-      meta: META,
-    };
-
-    expect(VerificationResourceResponseSchema.safeParse(response).success).toBe(true);
-    expect(
-      VerificationResourceResponseSchema.safeParse({
-        error: 'INVALID_FINALIZATION_ARTIFACT',
-        message: response.data.message,
-        reason: response.data.reason,
       }).success,
     ).toBe(false);
   });

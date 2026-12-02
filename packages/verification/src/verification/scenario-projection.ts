@@ -49,13 +49,12 @@ function matchesScenarioTamperSummary(
       return hasUntamperedSummary(summary, affectedBotIds);
     case 'S1':
     case 'S3':
+    case 'S5':
       return hasSingleExcludedSummary(input, summary, affectedBotIds);
     case 'S2':
       return hasRecountedSummary(summary, affectedBotIds, 0) && summary.userRecountedTo !== null;
     case 'S4':
       return hasRecountedSummary(summary, affectedBotIds, 1) && summary.userRecountedTo === null;
-    case 'S5':
-      return hasExcludedSummary(summary, input.excludedSlots, affectedBotIds, 0);
     default:
       return false;
   }
@@ -68,7 +67,10 @@ function hasSingleExcludedSummary(
 ): boolean {
   return (
     summary.ignoredVotes === 1 &&
-    hasExcludedSummary(summary, input.excludedSlots, affectedBotIds, input.scenarioId === 'S3' ? 1 : 0)
+    input.excludedSlots === 1 &&
+    summary.recountedVotes === 0 &&
+    summary.userRecountedTo === null &&
+    affectedBotIds.length === (input.scenarioId === 'S3' ? 1 : 0)
   );
 }
 
@@ -78,21 +80,6 @@ function hasUntamperedSummary(summary: PublicTamperSummaryProjection, affectedBo
     summary.recountedVotes === 0 &&
     summary.userRecountedTo === null &&
     affectedBotIds.length === 0
-  );
-}
-
-function hasExcludedSummary(
-  summary: PublicTamperSummaryProjection,
-  excludedSlots: number,
-  affectedBotIds: readonly number[],
-  expectedBotCount: number,
-): boolean {
-  return (
-    summary.ignoredVotes > 0 &&
-    summary.ignoredVotes === excludedSlots &&
-    summary.recountedVotes === 0 &&
-    summary.userRecountedTo === null &&
-    affectedBotIds.length === expectedBotCount
   );
 }
 

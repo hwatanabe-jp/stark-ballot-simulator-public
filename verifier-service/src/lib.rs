@@ -39,6 +39,8 @@ pub enum Command {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct VerifyCommand {
+    pub expected_journal: Option<PathBuf>,
+    pub journal_output: Option<PathBuf>,
     pub bundle_path: PathBuf,
     pub image_id: ImageId,
     pub output_path: Option<PathBuf>,
@@ -83,6 +85,8 @@ pub enum ServiceError {
     JournalSerialize(serde_json::Error),
     #[error("receipt metadata is missing the image_id required by host JSON admission")]
     ReceiptImageIdMissing,
+    #[error("invalid expected journal")]
+    ExpectedJournal(#[source] serde_json::Error),
     #[error("failed to decode the RISC Zero receipt journal: {0}")]
     JournalDecode(String),
 }
@@ -255,14 +259,18 @@ fn validate_report_errors(errors: &[String], allow_empty: bool) -> Result<(), Se
     Ok(())
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct DecodedJournal {
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct JournalFields {
+    #[serde(deserialize_with = "read_uuid")]
     pub election_id: [u8; 16],
+    #[serde(deserialize_with = "read_hash")]
     pub election_config_hash: [u8; 32],
+    #[serde(deserialize_with = "read_hash")]
     pub bulletin_root: [u8; 32],
     pub tree_size: u32,
     pub total_expected: u32,
+    #[serde(deserialize_with = "read_hash")]
     pub sth_digest: [u8; 32],
     pub verified_tally: [u32; 5],
     pub total_votes: u32,
@@ -272,16 +280,18 @@ pub struct DecodedJournal {
     pub missing_slots: u32,
     pub invalid_presented_slots: u32,
     pub rejected_records: u32,
+    #[serde(deserialize_with = "read_hash")]
     pub seen_bitmap_root: [u8; 32],
+    #[serde(deserialize_with = "read_hash")]
     pub included_bitmap_root: [u8; 32],
     pub excluded_slots: u32,
+    #[serde(deserialize_with = "read_hash")]
     pub input_commitment: [u8; 32],
     pub method_version: u32,
-    pub image_id: String,
 }
 
-impl DecodedJournal {
-    fn from_verification_output(output: VerificationOutput, image_id: String) -> Self {
+impl From<VerificationOutput> for JournalFields {
+    fn from(output: VerificationOutput) -> Self {
         Self {
             election_id: output.election_id,
             election_config_hash: output.election_config_hash,
@@ -302,8 +312,75 @@ impl DecodedJournal {
             excluded_slots: output.excluded_slots,
             input_commitment: output.input_commitment,
             method_version: output.method_version,
-            image_id,
         }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DecodedJournal {
+    #[serde(flatten)]
+    fields: JournalFields,
+    pub image_id: String,
+}
+
+fn read_uuid<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<[u8; 16], D::Error> {
+    let value = String::deserialize(deserializer)?;
+    if value.len() != 36
+        || !value.bytes().enumerate().all(|(index, byte)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit()
+            }
+        })
+    {
+        return Err(serde::de::Error::custom("invalid electionId"));
+    }
+    <[u8; 16]>::from_hex(value.replace('-', "")).map_err(serde::de::Error::custom)
+}
+
+fn read_hash<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<[u8; 32], D::Error> {
+    let value = String::deserialize(deserializer)?;
+    let digits = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+        .unwrap_or(&value);
+    <[u8; 32]>::from_hex(digits).map_err(serde::de::Error::custom)
+}
+
+fn read_expected_journal(source: &Path) -> Result<JournalFields, ServiceError> {
+    let reader: Box<dyn Read> = if source == Path::new("-") {
+        Box::new(io::stdin().lock())
+    } else {
+        Box::new(File::open(source)?)
+    };
+    const LIMIT: u64 = 16 * 1024;
+    let mut bytes = Vec::new();
+    reader.take(LIMIT + 1).read_to_end(&mut bytes)?;
+    check_size(bytes.len() as u64, LIMIT)?;
+    let mut value: Value = serde_json::from_slice(&bytes).map_err(ServiceError::ExpectedJournal)?;
+    if let Some(fields) = value.as_object_mut() {
+        fields.remove("imageId");
+    }
+    serde_json::from_value(value).map_err(ServiceError::ExpectedJournal)
+}
+
+impl JournalFields {
+    fn mismatches(&self, expected: &Self) -> Result<Vec<String>, ServiceError> {
+        if self == expected {
+            return Ok(Vec::new());
+        }
+        let actual = serde_json::to_value(self).map_err(ServiceError::JournalSerialize)?;
+        let expected = serde_json::to_value(expected).map_err(ServiceError::JournalSerialize)?;
+        let fields = actual
+            .as_object()
+            .ok_or(ServiceError::ReportInvariant("journal must be an object"))?;
+        Ok(fields
+            .iter()
+            .filter(|(key, value)| expected.get(key) != Some(*value))
+            .map(|(key, _)| key.clone())
+            .collect())
     }
 }
 
@@ -341,6 +418,8 @@ OPTIONS:
     -b, --bundle <PATH>      Path to receipt bundle (alternative to positional arg)
     -i, --image-id <ID>      Expected ImageID (alternative to positional arg)
     -o, --output <PATH>      Write the command's JSON result to file
+    --expected-journal <PATH> Compare the public journal with the receipt journal (use - for stdin)
+    --journal-output <PATH>   Save the decoded production journal during comparison
     -q, --quiet              Suppress stdout output
     -h, --help               Print this help message
 
@@ -360,7 +439,7 @@ EXAMPLES:
 EXIT CODES:
     0    Verification succeeded
     1    General error (invalid arguments, I/O error, etc.)
-    2    Verification completed in dev mode (fake receipt detected)
+    2    Fake receipt classified as development evidence
     3    Verification failed (proof invalid or ImageID mismatch)
 "#
     );
@@ -379,6 +458,8 @@ where
     let mut image_id: Option<ImageId> = None;
     let mut output: Option<PathBuf> = None;
     let mut quiet = false;
+    let mut expected_journal = None;
+    let mut journal_output = None;
 
     while let Some(token) = iter.next() {
         match token {
@@ -405,6 +486,17 @@ where
                     .next()
                     .ok_or_else(|| "--output requires a path argument".to_string())?;
                 output = Some(PathBuf::from(value));
+            }
+            "--expected-journal" if command == "verify" => {
+                expected_journal = Some(PathBuf::from(
+                    iter.next()
+                        .ok_or("--expected-journal requires a path or -")?,
+                ));
+            }
+            "--journal-output" if command == "verify" => {
+                journal_output = Some(PathBuf::from(
+                    iter.next().ok_or("--journal-output requires a path")?,
+                ));
             }
             "--quiet" | "-q" => {
                 quiet = true;
@@ -444,7 +536,12 @@ where
             quiet,
         }));
     }
+    if journal_output.is_some() && expected_journal.is_none() {
+        return Err("--journal-output requires --expected-journal".to_owned());
+    }
     Ok(Command::Verify(VerifyCommand {
+        expected_journal,
+        journal_output,
         bundle_path,
         image_id,
         output_path: output,
@@ -483,6 +580,7 @@ fn verify_loaded_receipt(
             ));
         }
     } else {
+        // The report uses this diagnostic when image_id is absent or has a non-string JSON value.
         errors.push("receipt metadata missing image_id field".to_string());
         if !dev_mode {
             // Missing image_id is a hard failure in non-dev mode
@@ -490,7 +588,7 @@ fn verify_loaded_receipt(
         }
     }
 
-    // Only proceed with STARK verification if metadata check passed
+    // Verify the RISC Zero receipt if metadata validation permits it.
     if status == VerificationStatus::Success {
         match verify_receipt(&loaded.receipt, &command.image_id) {
             Ok(_) => {
@@ -504,6 +602,34 @@ fn verify_loaded_receipt(
                     status = VerificationStatus::DevMode;
                 } else {
                     status = VerificationStatus::Failed;
+                }
+            }
+        }
+    }
+
+    if let Some(path) = &command.expected_journal {
+        let expected = read_expected_journal(path)?;
+        if status != VerificationStatus::Failed {
+            match decode_guest_fields(loaded) {
+                Ok(fields) => {
+                    let mismatches = fields.mismatches(&expected)?;
+                    if let (VerificationStatus::Success, Some(path)) =
+                        (status, &command.journal_output)
+                    {
+                        write_decoded_journal(path, &with_image_id(fields, loaded)?)?;
+                    }
+                    if !mismatches.is_empty() {
+                        status = VerificationStatus::Failed;
+                        errors.extend(
+                            mismatches
+                                .into_iter()
+                                .map(|field| format!("Receipt journal mismatch: {field}")),
+                        );
+                    }
+                }
+                Err(error) => {
+                    status = VerificationStatus::Failed;
+                    errors.push(error.to_string());
                 }
             }
         }
@@ -560,6 +686,8 @@ pub fn decode_bundle_journal(
     let loaded = load_receipt_from_file(&receipt_path)?;
     let report = verify_loaded_receipt(
         &VerifyCommand {
+            expected_journal: None,
+            journal_output: None,
             bundle_path: command.bundle_path.clone(),
             image_id: command.image_id.clone(),
             output_path: None,
@@ -575,22 +703,51 @@ pub fn decode_bundle_journal(
 }
 
 fn decode_loaded_journal(loaded: &LoadedReceipt) -> Result<DecodedJournal, ServiceError> {
+    with_image_id(decode_guest_fields(loaded)?, loaded)
+}
+
+fn with_image_id(
+    fields: JournalFields,
+    loaded: &LoadedReceipt,
+) -> Result<DecodedJournal, ServiceError> {
     let image_id = loaded
         .image_id
         .clone()
         .ok_or(ServiceError::ReceiptImageIdMissing)?;
+    Ok(DecodedJournal { fields, image_id })
+}
+
+fn decode_guest_fields(loaded: &LoadedReceipt) -> Result<JournalFields, ServiceError> {
+    let bytes = &loaded.receipt.journal.bytes;
+    if !bytes.len().is_multiple_of(size_of::<u32>()) {
+        return Err(ServiceError::JournalDecode(
+            "incomplete journal word".into(),
+        ));
+    }
     let output: VerificationOutput = loaded
         .receipt
         .journal
         .decode()
         .map_err(|error| ServiceError::JournalDecode(error.to_string()))?;
+    // RISC Zero serde can consume a prefix. The current method commits exactly one output.
+    let encoded = risc0_zkvm::serde::to_vec(&output)
+        .map_err(|error| ServiceError::JournalDecode(error.to_string()))?;
+    if !encoded
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .eq(bytes.iter().copied())
+    {
+        return Err(ServiceError::JournalDecode(
+            "unexpected journal encoding".into(),
+        ));
+    }
     if output.method_version != CURRENT_METHOD_VERSION {
         return Err(ServiceError::JournalDecode(format!(
             "unsupported method version: expected {CURRENT_METHOD_VERSION}, got {}",
             output.method_version
         )));
     }
-    Ok(DecodedJournal::from_verification_output(output, image_id))
+    Ok(output.into())
 }
 
 pub fn serialize_decoded_journal(journal: &DecodedJournal) -> Result<String, ServiceError> {
@@ -906,10 +1063,129 @@ mod tests {
         let decoded =
             decode_loaded_journal(&loaded).expect("current receipt journal should decode");
 
-        assert_eq!(decoded.election_id, expected.election_id);
-        assert_eq!(decoded.verified_tally, expected.verified_tally);
-        assert_eq!(decoded.method_version, CURRENT_METHOD_VERSION);
+        assert_eq!(decoded.fields.election_id, expected.election_id);
+        assert_eq!(decoded.fields.verified_tally, expected.verified_tally);
+        assert_eq!(decoded.fields.method_version, CURRENT_METHOD_VERSION);
         assert_eq!(decoded.image_id, SAMPLE_IMAGE_ID);
+    }
+
+    fn host_sentinel() -> Value {
+        serde_json::from_str(include_str!(
+            "../../zkvm/contract-core/testdata/current-journal-host-json-sentinel.json"
+        ))
+        .unwrap()
+    }
+
+    fn stored_journal(mut fields: Value, prefix: &str, uppercase: bool) -> Value {
+        fields.as_object_mut().unwrap().remove("imageId");
+        for (key, field) in fields.as_object_mut().unwrap() {
+            if key == "verifiedTally" || !field.is_array() {
+                continue;
+            }
+            let bytes: Vec<u8> = serde_json::from_value(field.clone()).unwrap();
+            let digits = if uppercase {
+                hex::encode_upper(bytes)
+            } else {
+                hex::encode(bytes)
+            };
+            *field = if key == "electionId" {
+                json!(format!(
+                    "{}-{}-{}-{}-{}",
+                    &digits[..8],
+                    &digits[8..12],
+                    &digits[12..16],
+                    &digits[16..20],
+                    &digits[20..]
+                ))
+            } else {
+                json!(format!("{prefix}{digits}"))
+            };
+        }
+        fields
+    }
+
+    #[test]
+    fn development_receipt_binds_the_ordered_tally_and_accepts_equivalent_journal_encodings() {
+        let dir = tempdir().unwrap();
+        let command = VerifyCommand {
+            bundle_path: dir.path().join("receipt.json"),
+            expected_journal: Some(dir.path().join("journal.json")),
+            journal_output: None,
+            image_id: ImageId::parse(SAMPLE_IMAGE_ID).unwrap(),
+            output_path: None,
+            quiet: true,
+        };
+        let journal_path = command.expected_journal.as_ref().unwrap();
+        let fixture: Value =
+            serde_json::from_str(include_str!("../testdata/current-development-receipt.json"))
+                .unwrap();
+        write_receipt_json(
+            &command.bundle_path,
+            &json!({"receipt": fixture, "image_id": SAMPLE_IMAGE_ID}),
+        );
+        let loaded = load_receipt_from_file(&command.bundle_path).unwrap();
+        let mut guest: VerificationOutput = loaded.receipt.journal.decode().unwrap();
+        let mut host = host_sentinel();
+        for hash in [guest.election_config_hash, [0xab; 32]] {
+            guest.election_config_hash = hash;
+            host["electionConfigHash"] = json!(hash);
+            write_receipt_json(
+                &command.bundle_path,
+                &build_fake_receipt_json_with_output(SAMPLE_IMAGE_ID, &guest),
+            );
+            for prefix in ["", "0x", "0X"] {
+                for uppercase in [false, true] {
+                    let mut stored = stored_journal(host.clone(), prefix, uppercase);
+                    if uppercase {
+                        stored["imageId"] = json!(format!("0x{}", "cd".repeat(32)));
+                    }
+                    write_receipt_json(journal_path, &stored);
+                    assert_eq!(
+                        verify_bundle(&command).unwrap().status(),
+                        VerificationStatus::DevMode
+                    );
+                }
+            }
+        }
+        let mut stored = stored_journal(host, "", false);
+        stored["verifiedTally"] = json!([0, 2, 1, 1, 1]);
+        write_receipt_json(journal_path, &stored);
+        let report = verify_bundle(&command).unwrap();
+        assert_eq!(report.status(), VerificationStatus::Failed);
+        assert!(report.dev_mode_receipt());
+        assert!(report
+            .errors()
+            .iter()
+            .any(|error| error == "Receipt journal mismatch: verifiedTally"));
+    }
+
+    #[test]
+    fn undecodable_receipt_journals_produce_failed_reports() {
+        let dir = tempdir().unwrap();
+        let journal_path = dir.path().join("journal.json");
+        write_receipt_json(&journal_path, &stored_journal(host_sentinel(), "0x", false));
+        let command = VerifyCommand {
+            bundle_path: dir.path().join("receipt.json"),
+            expected_journal: Some(journal_path),
+            journal_output: None,
+            image_id: ImageId::parse(SAMPLE_IMAGE_ID).unwrap(),
+            output_path: None,
+            quiet: true,
+        };
+        let mut wrong_method = current_verification_output();
+        wrong_method.method_version -= 1;
+        for receipt in [
+            build_fake_receipt_json(SAMPLE_IMAGE_ID),
+            build_fake_receipt_json_with_output(SAMPLE_IMAGE_ID, &wrong_method),
+        ] {
+            write_receipt_json(&command.bundle_path, &receipt);
+            let report = verify_bundle(&command).unwrap();
+            assert_eq!(report.status(), VerificationStatus::Failed);
+            assert!(report
+                .errors()
+                .iter()
+                .any(|error| error.contains("failed to decode")));
+        }
     }
 
     #[test]
@@ -1003,6 +1279,8 @@ mod tests {
         write_receipt_json(&target, &receipt_json);
 
         let command = VerifyCommand {
+            expected_journal: None,
+            journal_output: None,
             bundle_path: dir.path().to_path_buf(),
             image_id: ImageId::parse(SAMPLE_IMAGE_ID).expect("image"),
             output_path: None,
@@ -1089,6 +1367,8 @@ mod tests {
         zip.finish().expect("finish zip bundle");
 
         let command = VerifyCommand {
+            expected_journal: None,
+            journal_output: None,
             bundle_path: zip_path,
             image_id: ImageId::parse(SAMPLE_IMAGE_ID).expect("image"),
             output_path: None,
@@ -1125,6 +1405,8 @@ mod tests {
         fs::write(&target, tampered).expect("write tampered receipt");
 
         let command = VerifyCommand {
+            expected_journal: None,
+            journal_output: None,
             bundle_path: dir.path().to_path_buf(),
             image_id: ImageId::parse(SAMPLE_IMAGE_ID).expect("image"),
             output_path: None,
@@ -1157,6 +1439,8 @@ mod tests {
         fs::write(&target, tampered).expect("write tampered receipt");
 
         let command = VerifyCommand {
+            expected_journal: None,
+            journal_output: None,
             bundle_path: dir.path().to_path_buf(),
             image_id: ImageId::parse(SAMPLE_IMAGE_ID).expect("image"),
             output_path: None,

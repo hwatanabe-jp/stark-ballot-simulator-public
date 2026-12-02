@@ -3,9 +3,9 @@
 This repository is a generated public portfolio snapshot of STARK Ballot Simulator.
 
 - Public repository: https://github.com/hwatanabe-jp/stark-ballot-simulator-public
-- Source commit: `5def93130298f4379d09b3b8e208691e95e6c034`
-- Generated at: `2026-11-29T07:47:05.053Z`
-- Copied source files: `1249`
+- Source commit: `c9428b6d837779e4ef92e3fb7a3c013aaef7149f`
+- Generated at: `2026-12-02T12:09:01.133Z`
+- Copied source files: `1254`
 
 The private repository remains the source of truth. Public-repository changes
 should normally be made in the private repository and released again as a new

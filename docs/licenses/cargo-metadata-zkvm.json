@@ -25045,8 +25045,8 @@
     },
     {
       "name": "ipnet",
-      "version": "2.12.2",
-      "id": "registry+https://github.com/rust-lang/crates.io-index#ipnet@2.12.2",
+      "version": "2.12.3",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#ipnet@2.12.3",
       "license": "MIT OR Apache-2.0",
       "license_file": null,
       "description": "Provides types and useful methods for working with IPv4 and IPv6 network addresses, commonly called IP prefixes. The new `IpNet`, `Ipv4Net`, and `Ipv6Net` types build on the existing `IpAddr`, `Ipv4Addr`, and `Ipv6Addr` types already provided in Rust's standard library and align to their design to stay consistent. The module also provides useful traits that extend `Ipv4Addr` and `Ipv6Addr` with methods for `Add`, `Sub`, `BitAnd`, and `BitOr` operations. The module only uses stable feature so it is guaranteed to compile using the stable toolchain.",
@@ -25101,6 +25101,42 @@
           "registry": null
         },
         {
+          "name": "allocation-counter",
+          "source": "registry+https://github.com/rust-lang/crates.io-index",
+          "req": "^0.8",
+          "kind": "dev",
+          "rename": null,
+          "optional": false,
+          "uses_default_features": true,
+          "features": [],
+          "target": null,
+          "registry": null
+        },
+        {
+          "name": "jsonschema",
+          "source": "registry+https://github.com/rust-lang/crates.io-index",
+          "req": "^0.33",
+          "kind": "dev",
+          "rename": null,
+          "optional": false,
+          "uses_default_features": false,
+          "features": [],
+          "target": null,
+          "registry": null
+        },
+        {
+          "name": "serde_json",
+          "source": "registry+https://github.com/rust-lang/crates.io-index",
+          "req": "^1",
+          "kind": "dev",
+          "rename": null,
+          "optional": false,
+          "uses_default_features": true,
+          "features": [],
+          "target": null,
+          "registry": null
+        },
+        {
           "name": "serde_test",
           "source": "registry+https://github.com/rust-lang/crates.io-index",
           "req": "^1",
@@ -25118,14 +25154,45 @@
           "kind": ["lib"],
           "crate_types": ["lib"],
           "name": "ipnet",
-          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.2/src/lib.rs",
+          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/lib.rs",
           "edition": "2018",
           "doc": true,
           "doctest": true,
           "test": true
+        },
+        {
+          "kind": ["test"],
+          "crate_types": ["bin"],
+          "name": "heapless",
+          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/tests/heapless.rs",
+          "edition": "2018",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": ["test"],
+          "crate_types": ["bin"],
+          "name": "ipv6_compression",
+          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/tests/ipv6_compression.rs",
+          "edition": "2018",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        {
+          "kind": ["test"],
+          "crate_types": ["bin"],
+          "name": "schemars",
+          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/tests/schemars.rs",
+          "edition": "2018",
+          "doc": false,
+          "doctest": false,
+          "test": true
         }
       ],
       "features": {
+        "alloc": [],
         "default": ["std"],
         "heapless": ["dep:heapless", "serde"],
         "json": ["schemars08", "serde"],
@@ -25134,9 +25201,9 @@
         "schemars1": ["dep:schemars1"],
         "ser_as_str": ["dep:heapless"],
         "serde": ["dep:serde"],
-        "std": []
+        "std": ["alloc"]
       },
-      "manifest_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.2/Cargo.toml",
+      "manifest_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/Cargo.toml",
       "metadata": null,
       "publish": null,
       "authors": ["Kris Price <kris@krisprice.nz>"],
@@ -80358,7 +80425,7 @@
           "registry+https://github.com/rust-lang/crates.io-index#http-body@1.1.0",
           "registry+https://github.com/rust-lang/crates.io-index#httparse@1.10.1",
           "registry+https://github.com/rust-lang/crates.io-index#hyper@1.13.0",
-          "registry+https://github.com/rust-lang/crates.io-index#ipnet@2.12.2",
+          "registry+https://github.com/rust-lang/crates.io-index#ipnet@2.12.3",
           "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.191",
           "registry+https://github.com/rust-lang/crates.io-index#percent-encoding@2.3.2",
           "registry+https://github.com/rust-lang/crates.io-index#pin-project-lite@0.2.18",
@@ -80450,7 +80517,7 @@
           },
           {
             "name": "ipnet",
-            "pkg": "registry+https://github.com/rust-lang/crates.io-index#ipnet@2.12.2",
+            "pkg": "registry+https://github.com/rust-lang/crates.io-index#ipnet@2.12.3",
             "dep_kinds": [
               {
                 "kind": null,
@@ -81203,10 +81270,10 @@
         "features": ["default", "serde", "std"]
       },
       {
-        "id": "registry+https://github.com/rust-lang/crates.io-index#ipnet@2.12.2",
+        "id": "registry+https://github.com/rust-lang/crates.io-index#ipnet@2.12.3",
         "dependencies": [],
         "deps": [],
-        "features": ["default", "std"]
+        "features": ["alloc", "default", "std"]
       },
       {
         "id": "registry+https://github.com/rust-lang/crates.io-index#itertools@0.13.0",

@@ -675,8 +675,8 @@ describe('develop gated smoke contract', () => {
         authHeaders: { 'X-Session-Capability': 'capability-1' },
         localVote: {
           voteId: 'vote-1',
-          leafIndex: 0,
-          merklePath: [],
+          bulletinIndex: 0,
+          bulletinRootAtCast: computeSingleLeafRoot(commitment),
           commitment,
           choice: 'A',
           random,
@@ -728,8 +728,8 @@ describe('develop gated smoke contract', () => {
           authHeaders: { 'X-Session-Capability': 'capability-1' },
           localVote: {
             voteId: 'vote-1',
-            leafIndex: 0,
-            merklePath: [],
+            bulletinIndex: 0,
+            bulletinRootAtCast: computeSingleLeafRoot(`0x${'1'.repeat(64)}`),
             commitment: `0x${'1'.repeat(64)}`,
             choice: 'A',
             random: `0x${'3'.repeat(64)}`,
@@ -1058,29 +1058,13 @@ describe('develop gated smoke contract', () => {
   });
 
   it.each([
-    [
-      'unavailable',
-      {
-        availability: 'unavailable',
-        finalizationId: 'finalization-1',
-        reason: 'finalization_not_current',
-        message: 'Unsupported artifact',
-      },
-    ],
-    [
-      'corrupt',
-      {
-        availability: 'corrupt',
-        finalizationId: 'finalization-1',
-        reason: 'invalid_artifact',
-        message: 'Corrupt artifact',
-      },
-    ],
-  ] as const)('fails closed on a %s verification resource', async (availability, resource) => {
+    [404, ErrorCode.VERIFICATION_NOT_FOUND],
+    [500, ErrorCode.INVALID_FINALIZATION_ARTIFACT],
+  ] as const)('stops verification polling on HTTP %i %s', async (status, code) => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(verificationRunResponse())
-      .mockResolvedValueOnce(apiSuccessResponse(resource));
+      .mockResolvedValueOnce(errorResponseJson(code, status));
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(
@@ -1093,7 +1077,7 @@ describe('develop gated smoke contract', () => {
         authHeaders: { 'X-Session-Capability': 'capability-1' },
         pollDelayMs: 0,
       }),
-    ).rejects.toThrow(`availability ${availability}`);
+    ).rejects.toThrow(`HTTP ${status} (code ${code})`);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -1127,36 +1111,48 @@ describe('develop gated smoke contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('rejects an unknown response after a valid running snapshot without reusing stale data', async () => {
-    const expectedImageId = `0x${'1'.repeat(64)}`;
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(verificationRunResponse())
-      .mockResolvedValueOnce(
-        groupedVerificationResponse(groupedVerificationResource({ status: 'running', expectedImageId })),
-      )
-      .mockResolvedValueOnce(
-        apiSuccessResponse({
-          availability: 'future-success',
-          finalizationId: 'finalization-1',
-        }),
-      );
-    vi.stubGlobal('fetch', fetchMock);
+  it.each([
+    [200, 'invalid response'],
+    [202, 'HTTP 202'],
+  ] as const)(
+    'rejects an invalid verification read after a running snapshot (HTTP %i)',
+    async (status, expectedError) => {
+      const expectedImageId = `0x${'1'.repeat(64)}`;
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(verificationRunResponse())
+        .mockResolvedValueOnce(
+          groupedVerificationResponse(groupedVerificationResource({ status: 'running', expectedImageId })),
+        )
+        .mockResolvedValueOnce(
+          responseJson(
+            {
+              data:
+                status === 200
+                  ? { availability: 'future-success', finalizationId: 'finalization-1' }
+                  : groupedVerificationResource({ status: 'success', expectedImageId }),
+              meta: { requestId: 'request-verification' },
+            },
+            status,
+          ),
+        );
+      vi.stubGlobal('fetch', fetchMock);
 
-    await expect(
-      runVerificationAcceptance({
-        baseUrl: 'https://develop.example',
-        sessionId: 'session-1',
-        finalizationId: 'finalization-1',
-        expectedImageId,
-        expectedTerminalVerificationStatus: 'success',
-        authHeaders: { 'X-Session-Capability': 'capability-1' },
-        pollDelayMs: 0,
-        maxPollAttempts: 2,
-      }),
-    ).rejects.toThrow('invalid response');
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-  });
+      await expect(
+        runVerificationAcceptance({
+          baseUrl: 'https://develop.example',
+          sessionId: 'session-1',
+          finalizationId: 'finalization-1',
+          expectedImageId,
+          expectedTerminalVerificationStatus: 'success',
+          authHeaders: { 'X-Session-Capability': 'capability-1' },
+          pollDelayMs: 0,
+          maxPollAttempts: 2,
+        }),
+      ).rejects.toThrow(expectedError);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    },
+  );
 
   it.each([
     ['included journal', { journalRepresentation: 'omitted' as const }, 'journal'],

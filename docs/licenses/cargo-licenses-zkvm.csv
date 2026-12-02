@@ -156,7 +156,7 @@
 "include_bytes_aligned","0.1.4","MIT"
 "indexmap","1.9.3","Apache-2.0 OR MIT"
 "indexmap","2.14.2","Apache-2.0 OR MIT"
-"ipnet","2.12.2","MIT OR Apache-2.0"
+"ipnet","2.12.3","MIT OR Apache-2.0"
 "itertools","0.13.0","MIT OR Apache-2.0"
 "itertools","0.14.0","MIT OR Apache-2.0"
 "itoa","1.0.19","MIT OR Apache-2.0"

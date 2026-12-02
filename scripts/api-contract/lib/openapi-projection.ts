@@ -1,10 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import {
-  StandardErrorResponseSchema,
-  VerificationResourceResponseSchema,
-  apiResponseSchema,
-  availableVerificationResourceSchema,
-} from '@stark-ballot/api-contract/schemas';
+import { StandardErrorResponseSchema } from '@stark-ballot/api-contract/schemas';
 import type {
   ApiContractPublicErrorResponse,
   ApiRouteContract,
@@ -16,8 +11,6 @@ import { openApiSchemaAcceptsUndefined, projectSchemaForOpenApi, type OpenApiSch
 import { getOpenApiRouteReference, type OpenApiRouteReference } from './openapi-route-reference';
 
 type OpenApiDocument = Readonly<Record<string, unknown>>;
-
-const mountedAvailableVerificationResponseSchema = apiResponseSchema(availableVerificationResourceSchema);
 
 function compareText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
@@ -127,16 +120,6 @@ function successMediaType(route: ApiRouteContract, response: RouteResponse): str
 }
 
 function successSchema(route: ApiRouteContract, response: RouteResponse): OpenApiSchema | undefined {
-  if (route.routeId === 'sessions.finalizations.verification.get' && response.status === 200) {
-    if (!('schema' in response) || response.schema !== VerificationResourceResponseSchema) {
-      throw new Error(`${route.routeId} no longer matches its reviewed mounted-success projection`);
-    }
-    return projectSchemaForOpenApi(
-      mountedAvailableVerificationResponseSchema,
-      `${route.routeId}.mounted-response.${response.status}`,
-      'output',
-    );
-  }
   if ('schema' in response) {
     return projectSchemaForOpenApi(response.schema, `${route.routeId}.response.${response.status}`, 'output');
   }
@@ -189,9 +172,6 @@ function projectSuccessResponse(route: ApiRouteContract, response: RouteResponse
           },
         }),
     ...(!('exemptReason' in response) ? {} : { 'x-stark-ballot-response-exemption': response.exemptReason }),
-    ...(route.routeId === 'sessions.finalizations.verification.get' && response.status === 200
-      ? { 'x-stark-ballot-mounted-success-projection': 'available-only' }
-      : {}),
   };
 }
 

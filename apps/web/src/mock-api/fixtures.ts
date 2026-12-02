@@ -16,11 +16,7 @@ import {
   VerificationResourceResponseSchema,
   type AvailableVerificationResource,
 } from '@stark-ballot/api-contract/schemas/verification';
-import {
-  VERIFICATION_CHECK_DEFINITIONS,
-  type VerificationCheck,
-  type VerificationCheckId,
-} from '@stark-ballot/verification/checks';
+import { VERIFICATION_CHECK_DEFINITIONS, type VerificationCheck } from '@stark-ballot/verification/checks';
 import { deriveVerificationPresentationPolicy } from '@stark-ballot/verification/presentation-policy';
 import { resolveFailClosedVerificationStatus } from '@stark-ballot/verification/fail-closed-status';
 import { isCheckStatusZkGateControlled, resolveZkGateStatus } from '@stark-ballot/verification/check-evaluator';
@@ -156,9 +152,7 @@ const ensureData = (payload: Record<string, unknown>): Record<string, unknown> =
 
 const getVerifyFixtureData = (scenarioId: ScenarioId): AvailableVerificationResource => {
   const parsed = VerificationResourceResponseSchema.parse(verifyFixtures[scenarioId]);
-  if (parsed.data.availability !== 'available') {
-    throw new Error(`[mock-api] Expected available canonical verification fixture ${scenarioId}`);
-  }
+
   if (parsed.data.presentation.scenarioId !== scenarioId) {
     throw new Error(`[mock-api] Verification fixture scenario mismatch for ${scenarioId}`);
   }
@@ -659,24 +653,15 @@ export const buildCurrentFinalizationResponse = (state: MockState, now: number):
   meta: { requestId: MOCK_FIXTURE_REQUEST_ID },
 });
 
-const FAILED_CHECK_IDS_BY_SCENARIO: Readonly<Record<ScenarioId, ReadonlySet<VerificationCheckId>>> = {
-  S0: new Set(),
-  S1: new Set(['counted_missing_indices_zero', 'counted_my_vote_included']),
-  S2: new Set(['counted_tally_consistent']),
-  S3: new Set(['counted_missing_indices_zero']),
-  S4: new Set(['counted_tally_consistent']),
-  S5: new Set(['counted_missing_indices_zero']),
-};
-
-function resolveMockCheckStatus(
+function resolveMockCheckResult(
   definition: (typeof VERIFICATION_CHECK_DEFINITIONS)[number],
   context: {
     starkStatus: VerificationStepStatus;
     excludedSlots: number;
     zkGateStatus: ReturnType<typeof resolveZkGateStatus>;
-    failedCheckIds: ReadonlySet<VerificationCheckId>;
+    scenarioId: ScenarioId;
   },
-): VerificationStepStatus {
+) {
   let status: VerificationStepStatus;
   if (definition.category === 'cast_as_intended') {
     status = 'not_run';
@@ -686,10 +671,17 @@ function resolveMockCheckStatus(
     status = context.excludedSlots > 0 ? 'failed' : (context.zkGateStatus ?? 'success');
   } else if (context.zkGateStatus !== undefined && isCheckStatusZkGateControlled(definition.id)) {
     status = context.zkGateStatus;
+  } else if (definition.id === 'counted_my_vote_included' && context.scenarioId === 'S1') {
+    return { status: 'failed', noteKey: 'pages.verify.stepsCard.notes.myVoteIncluded.notPresented' } as const;
+  } else if (
+    definition.id === 'counted_tally_consistent' &&
+    (context.scenarioId === 'S2' || context.scenarioId === 'S4')
+  ) {
+    status = 'failed';
   } else {
-    status = context.failedCheckIds.has(definition.id) ? 'failed' : 'success';
+    status = 'success';
   }
-  return status;
+  return { status };
 }
 
 export const buildVerificationResourceResponse = (
@@ -733,19 +725,18 @@ export const buildVerificationResourceResponse = (
   stepStatusMap.cast_as_intended = 'not_run';
   stepStatusMap.stark_verification = mapStarkStepStatus(resolvedStatus);
 
-  const failedCheckIds = FAILED_CHECK_IDS_BY_SCENARIO[state.scenarioId];
   const scenarioMetrics = resolveScenarioMetrics(state.scenarioId);
   const zkGateStatus = resolveZkGateStatus(stepStatusMap.stark_verification);
   const verificationChecks: VerificationCheck[] = VERIFICATION_CHECK_DEFINITIONS.map((definition) => {
-    const status = resolveMockCheckStatus(definition, {
+    const result = resolveMockCheckResult(definition, {
       starkStatus: stepStatusMap.stark_verification,
       excludedSlots: scenarioMetrics.excludedSlots,
       zkGateStatus,
-      failedCheckIds,
+      scenarioId: state.scenarioId,
     });
     return {
       id: definition.id,
-      status,
+      ...result,
       evidence: resolvedStatus === 'dev_mode' && definition.evidence === 'zk' ? 'demo' : definition.evidence,
       inputs: [...definition.inputs],
       ...(definition.derivedFrom ? { derivedFrom: definition.derivedFrom } : {}),

@@ -406,6 +406,36 @@ describe('logger', () => {
     expect(serializedError?.['stack']).not.toContain('END_OF_ERROR_STACK');
   });
 
+  it('redacts bucket name fields while preserving ordinary labels and duration buckets', async () => {
+    const label = 'example';
+    await withLogger({ level: 'info', format: 'json' }, (logger) => {
+      logger.info('storage', {
+        s3: { bucket: label },
+        BucketName: label,
+        's3.bucket': label,
+        s3_bucket: label,
+        s3BucketName: label,
+        S3_PROOF_BUCKET: label,
+        INPUT_S3_BUCKET: label,
+        OUTPUT_S3_BUCKET: label,
+        label,
+        durationBucket: 'under_1s',
+      });
+    });
+    expect(parseJsonObject(firstStringCall(logSpy))).toMatchObject({
+      s3: { bucket: '[REDACTED]' },
+      BucketName: '[REDACTED]',
+      's3.bucket': '[REDACTED]',
+      s3_bucket: '[REDACTED]',
+      s3BucketName: '[REDACTED]',
+      S3_PROOF_BUCKET: '[REDACTED]',
+      INPUT_S3_BUCKET: '[REDACTED]',
+      OUTPUT_S3_BUCKET: '[REDACTED]',
+      label,
+      durationBucket: 'under_1s',
+    });
+  });
+
   it('scrubs denied keys and sensitive value shapes while preserving public telemetry names', async () => {
     const capability = `v1.${'a'.repeat(64)}.${'b'.repeat(64)}`;
     const jwt = `${'a'.repeat(24)}.${'b'.repeat(24)}.${'c'.repeat(24)}`;

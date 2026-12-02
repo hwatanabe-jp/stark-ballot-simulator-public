@@ -1,3 +1,12 @@
+import { finalizeSync } from '@stark-ballot/application/finalize/usecases/finalize-sync';
+import { SimpleBulletinBoard } from '@stark-ballot/domain/bulletin/simple-bulletin-board';
+import { createMockVoteStore } from '../../test-support/mockVoteStore';
+import {
+  createReceiptJournalMismatch,
+  hasNativeVerifier,
+  nativeVerifierPath,
+} from '@stark-ballot/test-support/testing/receipt-journal-fixture';
+import { verifyBundleJournal } from '@stark-ballot/node-adapters/verifier-service-client';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,18 +36,14 @@ const EXPECTED_IMAGE_ID = '0x' + '11'.repeat(32);
 function createProofBundleOptions(verificationMode: NonNullable<ProofBundleOptions['verificationMode']>) {
   const zkvmInput = createMockZkvmInput({ voteCount: 1, totalExpected: 1, treeSize: 1 });
 
+  const journal = createTestJournal({ electionId: zkvmInput.electionId, totalExpected: 1, validVotes: 1 });
   return {
     sessionId: SESSION_ID,
     finalizationId: FINALIZATION_ID,
     zkvmInput,
     electionConfig: buildDefaultElectionConfig(),
-    zkvmResult: {
-      ...createTestJournal({
-        electionId: zkvmInput.electionId,
-        totalExpected: 1,
-        validVotes: 1,
-      }),
-    },
+    zkvmResult: journal,
+    expectedJournal: journal,
     normalizedReceipt: {
       receipt: {
         seal: 'test-seal',
@@ -114,6 +119,96 @@ function createDependencies(bundle: VerificationBundleResult) {
 }
 
 describe('createApiProofBundleService', () => {
+  it.skipIf(!hasNativeVerifier)(
+    'rejects a coherent tally mismatch during synchronous bundle verification',
+    async () => {
+      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'sync-journal-'));
+      try {
+        const { receipt, receiptJournal, expectedJournal } = createReceiptJournalMismatch(EXPECTED_IMAGE_ID);
+        const bundle = {
+          ...createPersistedBundle(),
+          bundlePath: directory,
+          reportPath: path.join(directory, 'verification.json'),
+        };
+        await fs.writeFile(path.join(directory, 'receipt.json'), JSON.stringify(receipt));
+        await fs.writeFile(path.join(directory, 'journal.json'), JSON.stringify(receiptJournal));
+        const { dependencies, recordBundlePublication } = createDependencies(bundle);
+        const service = createApiProofBundleService(
+          {},
+          {
+            ...dependencies,
+            invokeVerifier: (options) => verifyBundleJournal({ ...options, binaryPath: nativeVerifierPath }),
+          },
+        );
+        const options = createProofBundleOptions('verify');
+        const bulletin = new SimpleBulletinBoard(options.zkvmInput.logId);
+        const voteId = '550e8400-e29b-41d4-a716-446655440000';
+        const commit = '0x' + '34'.repeat(32);
+        const { rootAtAppend } = bulletin.appendVote(voteId, commit.slice(2));
+        const timestamp = Date.now();
+        const store = createMockVoteStore();
+        const commitResult = vi.spyOn(store, 'commitSuccessfulFinalization');
+        const result = await finalizeSync(
+          {
+            ...options,
+            allowDevMode: true,
+            queuedAtMs: timestamp,
+            debugFinalize: false,
+            voting: {
+              sessionId: SESSION_ID,
+              bulletin,
+              votes: new Map([
+                [0, { voteId, vote: 'A', commit, rand: '0x' + '01'.repeat(32), timestamp, rootAtCast: rootAtAppend }],
+              ]),
+              bulletinRootHistory: [],
+              botCount: 0,
+              userParticipation: { status: 'cast', voteIndex: 0 },
+              lastActivityMs: timestamp,
+            },
+            scenario: {
+              scenarios: [],
+              scenariosApplied: [],
+              tamperMode: 'none',
+              claimedCounts: { A: 0, B: 2, C: 1, D: 1, E: 1 },
+              claimedTotalVotes: 5,
+              summary: { ignoredCount: 0, recountedCount: 0, userRecountChoice: null },
+              scenarioResult: null,
+            },
+          },
+          {
+            store,
+            proofBundleService: service,
+            getExecutor: async () => ({
+              type: 'real',
+              version: 'fixture',
+              execute: async () => ({
+                ...expectedJournal,
+                receipt: { imageId: EXPECTED_IMAGE_ID, payload: receipt.receipt, raw: receipt },
+              }),
+            }),
+          },
+        );
+        expect(commitResult).not.toHaveBeenCalled();
+        const report = JSON.parse(await fs.readFile(bundle.reportPath, 'utf8'));
+        expect(report).toMatchObject({
+          status: 'failed',
+          dev_mode_receipt: true,
+          errors: expect.arrayContaining(['Receipt journal mismatch: verifiedTally']),
+        });
+        expect(result).toMatchObject({
+          ok: false,
+          error: {
+            code: 'VERIFICATION_FAILED',
+            details: { status: 'failed', verificationReport: { errors: report.errors } },
+          },
+        });
+        expect(recordBundlePublication).not.toHaveBeenCalled();
+      } finally {
+        await fs.rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.each([
     {
       mismatch: 'session',

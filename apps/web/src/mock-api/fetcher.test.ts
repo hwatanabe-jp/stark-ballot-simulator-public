@@ -67,6 +67,7 @@ describe('mockApiFetch', () => {
       current.finalizationStartedAtMs = now - 20_000;
       current.finalizationCompletedAtMs = now - 1_000;
       current.verificationStatus = verificationStatus;
+      current.bulletinIndex ??= 0;
     });
   }
 
@@ -566,9 +567,6 @@ describe('mockApiFetch', () => {
     const resource = VerificationResourceResponseSchema.parse(await readResponse.json()).data;
     expect(readResponse.status).toBe(200);
     expect(resource.availability).toBe('available');
-    if (resource.availability !== 'available') {
-      throw new Error('Expected completed mock verification resource');
-    }
     expect(resource.verifierResult).toMatchObject({
       status: 'dev_mode',
       report: { status: 'dev_mode', dev_mode_receipt: true },
@@ -594,7 +592,7 @@ describe('mockApiFetch', () => {
     const mismatchedUrl = verificationUrl(sessionId, 'other-finalization');
 
     const readResponse = mockApiFetch(mismatchedUrl, { method: 'GET', headers });
-    const readPayload = VerificationResourceResponseSchema.parse(await readResponse.json());
+    const readPayload = (await readResponse.json()) as MockErrorPayload;
     const runResponse = mockApiFetch(mismatchedUrl, {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json' },
@@ -608,13 +606,9 @@ describe('mockApiFetch', () => {
     });
     const observationPayload = (await observationResponse.json()) as MockErrorPayload;
 
-    expect(readResponse.status).toBe(200);
-    expect(readPayload.data).toEqual({
-      availability: 'unavailable',
-      finalizationId: 'other-finalization',
-      reason: 'finalization_not_current',
-      message: 'Requested finalization is not the current finalized authority',
-    });
+    expect(readResponse.status).toBe(404);
+    expect(readResponse.headers.get('cache-control')).toBe('no-store');
+    expect(readPayload.error?.code).toBe('VERIFICATION_NOT_FOUND');
     expect(runResponse.status).toBe(409);
     expect(runPayload.error?.code).toBe('FINALIZATION_NOT_CURRENT');
     expect(observationResponse.status).toBe(409);
@@ -691,6 +685,22 @@ describe('mockApiFetch', () => {
 
     expect(response.status).toBe(404);
     expect(payload.error?.code).toBe('MOCK_NOT_FOUND');
+  });
+
+  it('returns the artifact-specific 404 for a missing mock session', async () => {
+    const { sessionId, capabilityToken } = await createSession();
+    mockRandomUUID.mockReturnValue('replacement');
+    resetMockState();
+    const artifacts = `http://localhost/api/sessions/${sessionId}/finalizations/${MOCK_FINALIZATION_ID}/artifacts`;
+
+    for (const [kind, code] of [
+      ['bundle', 'BUNDLE_NOT_FOUND'],
+      ['report', 'REPORT_NOT_FOUND'],
+    ] as const) {
+      const response = mockApiFetch(`${artifacts}/${kind}`, { headers: { 'X-Session-Capability': capabilityToken } });
+      expect(response.status).toBe(404);
+      expect(await readJsonRecord(response)).toMatchObject({ error: { code } });
+    }
   });
 
   it('serves authenticated report and ranged bundle artifacts through canonical routes', async () => {
@@ -808,6 +818,9 @@ describe('mockApiFetch', () => {
   it('rejects bitmap proof requests when the session user has not voted', async () => {
     const { sessionId, capabilityToken } = await createSession();
     completeFinalization();
+    updateMockState((state) => {
+      delete state.bulletinIndex;
+    });
 
     const response = mockApiFetch(
       `http://localhost/api/sessions/${sessionId}/finalizations/current/bitmap-proofs/included/0`,
@@ -911,6 +924,27 @@ describe('mockApiFetch', () => {
     },
   );
 
+  it.each([
+    ['missing vote', 400, 'USER_NOT_VOTED'],
+    ['invalid stored authority', 500, 'INVALID_FINALIZATION_ARTIFACT'],
+  ] as const)('rejects a verification read with %s', async (condition, status, code) => {
+    const { sessionId, capabilityToken } = await createSession();
+    completeFinalization();
+    updateMockState((state) => {
+      if (condition === 'missing vote') {
+        delete state.bulletinIndex;
+      } else {
+        state.bulletinIndex = 0;
+        state.electionConfigHash = 'invalid';
+      }
+    });
+    const response = mockApiFetch(verificationUrl(sessionId), {
+      headers: { 'X-Session-Capability': capabilityToken },
+    });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ error: { code } });
+  });
+
   it('accepts the verification resource with capability-only path authority', async () => {
     const { sessionId, capabilityToken } = await createSession();
     completeFinalization();
@@ -957,7 +991,7 @@ describe('mockApiFetch', () => {
 
     expect(response.status).toBe(200);
     expect(payload.data.availability).toBe('available');
-    if (payload.data.availability !== 'available' || payload.data.journal.representation !== 'included') {
+    if (payload.data.journal.representation !== 'included') {
       throw new Error('Expected included verification journal');
     }
     expect(payload.data.journal.value.methodVersion).toBe(CURRENT_METHOD_VERSION);
@@ -1041,7 +1075,7 @@ describe('mockApiFetch', () => {
     expect(journal.seenIndicesCount).toBe(presentation.seenIndicesCount);
   });
 
-  it('serves the S5 mock finalization and verification resources with current-contract metrics', async () => {
+  it('serves one excluded vote across the S5 finalization and verification resources', async () => {
     const { sessionId, capabilityToken } = await createSession();
 
     const finalizeResponse = mockApiFetch(`http://localhost/api/sessions/${sessionId}/finalizations`, {
@@ -1056,6 +1090,7 @@ describe('mockApiFetch', () => {
 
     const now = Date.now();
     updateMockState((current) => {
+      current.bulletinIndex = 0;
       current.finalizationQueuedAtMs = now - 22000;
       current.finalizationStartedAtMs = now - 20000;
       current.finalizationCompletedAtMs = now - 1000;
@@ -1067,27 +1102,15 @@ describe('mockApiFetch', () => {
         'X-Session-Capability': capabilityToken,
       },
     });
-    const statusPayload = (await statusResponse.json()) as {
-      data?: {
-        result?: {
-          presentation?: {
-            missingSlots?: number;
-            excludedSlots?: number;
-          };
-          authority?: {
-            journal?: {
-              validVotes?: number;
-            };
-          };
-        } | null;
-      };
-    };
-    const statusResult = statusPayload.data?.result;
-
     expect(statusResponse.status).toBe(200);
-    expect(statusResult?.presentation?.missingSlots).toBe(4);
-    expect(statusResult?.authority?.journal?.validVotes).toBe(60);
-    expect(statusResult?.presentation?.excludedSlots).toBe(4);
+    const finalization = CurrentFinalizationResponseSchema.parse(await statusResponse.json()).data;
+    expect(finalization).toMatchObject({
+      status: 'succeeded',
+      result: {
+        authority: { journal: { validVotes: 63, missingSlots: 1, invalidPresentedSlots: 0, excludedSlots: 1 } },
+        presentation: { tamperSummary: { ignoredVotes: 1 } },
+      },
+    });
 
     const verificationResponse = mockApiFetch(verificationUrl(sessionId), {
       method: 'GET',
@@ -1099,12 +1122,10 @@ describe('mockApiFetch', () => {
 
     expect(verificationResponse.status).toBe(200);
     expect(verificationPayload.data.availability).toBe('available');
-    if (verificationPayload.data.availability !== 'available') {
-      throw new Error('Expected available S5 verification resource');
-    }
-    expect(verificationPayload.data.proofAuthority.missingSlots).toBe(4);
-    expect(verificationPayload.data.proofAuthority.verifiedTally.reduce((sum, count) => sum + count, 0)).toBe(60);
-    expect(verificationPayload.data.proofAuthority.excludedSlots).toBe(4);
+    expect(verificationPayload.data.presentation.tamperSummary?.ignoredVotes).toBe(1);
+    expect(verificationPayload.data.proofAuthority.missingSlots).toBe(1);
+    expect(verificationPayload.data.proofAuthority.verifiedTally.reduce((sum, count) => sum + count, 0)).toBe(63);
+    expect(verificationPayload.data.proofAuthority.excludedSlots).toBe(1);
     expect(verificationPayload.data.presentation.policy.fullyVerifiedLabelEligible).toBe(false);
   });
 });

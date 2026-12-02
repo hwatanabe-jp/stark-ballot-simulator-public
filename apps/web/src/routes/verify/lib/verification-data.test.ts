@@ -10,7 +10,7 @@ import {
   buildAuthenticatedReportDownloadUrl,
 } from '@stark-ballot/web/api/artifacts';
 import { projectVerificationResource, resolveBundleCandidate, resolveReportCandidate } from './verification-data';
-import { admitVerificationResourceSnapshot } from './verification-response-admission';
+import { admitVerificationResourceSnapshot } from '@stark-ballot/web/api/verification-read';
 import { resolveEligibleRenderedVerificationStatus } from './verification-presentation';
 import { buildVerificationObservationSubmission } from './verification-observation';
 
@@ -22,6 +22,7 @@ const HEX_E = `0x${'e'.repeat(64)}`;
 const HEX_F = `0x${'f'.repeat(64)}`;
 const ELECTION_ID = '550e8400-e29b-41d4-a716-446655440000';
 const RANDOM = `0x${'1'.repeat(64)}`;
+const CAST_RECORD = { voteId: 'feef8400-e29b-41d4-a716-446655440000', bulletinIndex: 0, bulletinRootAtCast: HEX_B };
 
 function availableResource(): AvailableVerificationResource {
   const commitment = computeCommitment(ELECTION_ID, 0, RANDOM);
@@ -101,16 +102,14 @@ function availableResource(): AvailableVerificationResource {
     voterEvidence: {
       availability: 'available',
       voteReceipt: {
-        voteId: 'vote-1',
+        ...CAST_RECORD,
         commitment,
-        bulletinIndex: 0,
-        bulletinRootAtCast: HEX_B,
         castAtMs: 1730000000000,
         inputCommitment: HEX_F,
       },
       userVote: {
         commitment,
-        voteId: 'vote-1',
+        voteId: CAST_RECORD.voteId,
         proof: {
           leafIndex: 0,
           treeSize: 1,
@@ -140,6 +139,44 @@ function session(overrides: { myVote?: SessionData['myVote'] } = {}): SessionDat
 }
 
 describe('verification resource projection', () => {
+  it.each([
+    ['equal records', CAST_RECORD, true, 'success', 'success'],
+    ['equivalent hex', { ...CAST_RECORD, bulletinRootAtCast: 'B'.repeat(64) }, true, 'success', 'success'],
+    ['different voteId case', { ...CAST_RECORD, voteId: CAST_RECORD.voteId.toUpperCase() }, true, 'success', 'failed'],
+    ['different index', { ...CAST_RECORD, bulletinIndex: 1 }, true, 'success', 'failed'],
+    ['different root', { ...CAST_RECORD, bulletinRootAtCast: HEX_C }, true, 'success', 'failed'],
+    ['missing saved group', undefined, true, 'success', 'not_run'],
+    ['missing server receipt', CAST_RECORD, false, 'success', 'not_run'],
+    ['missing group with a server failure', undefined, true, 'failed', 'failed'],
+    ['equal records with a server failure', CAST_RECORD, true, 'failed', 'failed'],
+    ['equal records with a pending proof', CAST_RECORD, true, 'pending', 'pending'],
+    ['equal records with a running proof', CAST_RECORD, true, 'running', 'running'],
+    ['equal records with an unexecuted proof', CAST_RECORD, true, 'not_run', 'not_run'],
+  ] as const)(
+    'binds Recorded and Verified to the voter’s cast record for %s',
+    (_, saved, hasReceipt, server, expected) => {
+      const resource = availableResource();
+      if (!hasReceipt) {
+        resource.voterEvidence = {
+          availability: 'unavailable',
+          reason: 'vote_id_unavailable',
+          userVote: { commitment: HEX_A },
+        };
+      }
+      const rows = ['recorded_consistency_proof', 'recorded_root_at_cast_consistent'];
+      for (const check of resource.verification.checks) {
+        if (rows.includes(check.id)) check.status = server;
+      }
+      const projected = projectVerificationResource(resource, saved ? { ...session(), ...saved } : session());
+      if (projected.availability !== 'available') throw new Error('Expected available projection');
+      for (const id of rows) {
+        expect(projected.data.verificationChecks?.find((check) => check.id === id)?.status).toBe(expected);
+      }
+      expect(projected.data.presentationPolicy?.stageStatuses.recorded_as_cast).toBe(expected);
+      expect(projected.data.presentationPolicy?.fullyVerifiedLabelEligible).toBe(expected === 'success');
+    },
+  );
+
   it('projects the grouped resource and replaces server cast results with browser-local evidence', () => {
     const resource = availableResource();
     const projected = projectVerificationResource(resource, session({ myVote: 'B' }));
@@ -164,6 +201,7 @@ describe('verification resource projection', () => {
       availability: 'corrupt',
       data: null,
       message: 'Verification checks are incomplete or duplicated',
+      responseStatus: 200,
     });
   });
 
@@ -173,7 +211,7 @@ describe('verification resource projection', () => {
         {
           availability: 'unavailable',
           finalizationId: 'finalization-1',
-          reason: 'finalization_not_current',
+          responseStatus: 404,
           message: 'Unsupported artifact',
         },
         session(),
@@ -181,6 +219,7 @@ describe('verification resource projection', () => {
     ).toEqual({
       availability: 'unavailable',
       data: null,
+      responseStatus: 404,
       message: 'Unsupported artifact',
     });
   });
@@ -213,7 +252,7 @@ describe('fail-closed web admission and presentation', () => {
     expect(admitted).toMatchObject({
       availability: 'corrupt',
       finalizationId: 'finalization-2',
-      reason: 'invalid_artifact',
+      responseStatus: 200,
     });
   });
 });

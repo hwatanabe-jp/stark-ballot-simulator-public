@@ -9,7 +9,15 @@ import {
 } from '@stark-ballot/verification/presentation-policy';
 import type { VerificationStep } from '@stark-ballot/verification/steps';
 
-type CliVerificationStepId = 'counted_as_recorded' | 'stark_verification';
+export const cliCastRecord = { voteId: 'vote-1', bulletinIndex: 0, bulletinRootAtCast: `0x${'a'.repeat(64)}` };
+export const cliVoteReceipt = {
+  ...cliCastRecord,
+  commitment: `0x${'b'.repeat(64)}`,
+  castAtMs: 1,
+  inputCommitment: `0x${'c'.repeat(64)}`,
+};
+
+type CliVerificationStepId = 'recorded_as_cast' | 'counted_as_recorded' | 'stark_verification';
 type CliVerificationCheckId =
   | 'counted_expected_vs_tree_size'
   | 'counted_election_manifest_consistent'

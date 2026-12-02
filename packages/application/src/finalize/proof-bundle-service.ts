@@ -1,5 +1,5 @@
 import type { VerificationResult } from '@stark-ballot/verification/shared/types';
-import type { ZkVMInput } from '@stark-ballot/zkvm-contract/zkvm/types';
+import type { ZkVMInput, ZkVMJournal } from '@stark-ballot/zkvm-contract/zkvm/types';
 import type { ZkVMExecutionResult } from '@stark-ballot/zkvm-contract/zkvm/host-io';
 import type { ElectionConfig } from '@stark-ballot/zkvm-contract/zkvm/election-config';
 import type { ReceiptWithImageId } from '@stark-ballot/verification/image-id-types';
@@ -22,6 +22,7 @@ export interface ProofBundleOptions {
     rawPayload: AdmittedReceiptPayload;
   };
   expectedImageId: string;
+  expectedJournal: ZkVMJournal;
   allowDevMode: boolean;
   verificationMode?: 'verify' | 'mock';
 }

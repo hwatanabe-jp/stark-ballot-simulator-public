@@ -7,10 +7,16 @@ import {
 } from '@stark-ballot/verification/local-cast-checks';
 import type { VerificationCheck } from '@stark-ballot/verification/checks';
 import type { VoteReceipt } from '@stark-ballot/verification/shared/types';
+import {
+  applyRecordedCastChecks,
+  type CastRecord,
+  type CastRecordComparison,
+} from '@stark-ballot/verification/recorded-cast-checks';
 
 interface BrowserLocalCastEvidence {
   checks: VerificationCheck[];
   results: LocalCastCheckResults;
+  comparison: CastRecordComparison;
   voteReceipt?: VoteReceipt;
 }
 
@@ -35,6 +41,12 @@ export function browserCastOpening(session: SessionData | null) {
     ...(session?.myVote ? { choice: session.myVote } : {}),
     ...(session?.myRand ? { random: session.myRand } : {}),
   };
+}
+
+export function browserCastRecord(session: SessionData | null): CastRecord | undefined {
+  if (session?.voteId === undefined) return undefined;
+  const { voteId, bulletinIndex, bulletinRootAtCast } = session;
+  return { voteId, bulletinIndex, bulletinRootAtCast };
 }
 
 export function evaluateBrowserLocalCastEvidence(
@@ -63,7 +75,7 @@ export function evaluateBrowserLocalCastEvidence(
     return null;
   }
   return {
-    checks,
+    ...applyRecordedCastChecks(checks, browserCastRecord(session), voteReceipt),
     results,
     ...(voteReceipt ? { voteReceipt } : {}),
   };

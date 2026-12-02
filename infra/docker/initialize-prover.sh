@@ -17,12 +17,11 @@ if driver.cuInit(0) or driver.cuDeviceGetCount(ctypes.byref(count)) or count.val
 PY
 version="$(/opt/risc0/bin/r0vm --version)" || exit 21
 [[ "$version" == 'risc0-r0vm 3.1.0' ]] || exit 21
-if aws secretsmanager get-secret-value --secret-id "$LOG_IP_HASH_SALT_REF" \
-  --query '[ARN,Name,SecretString]' --output json --no-cli-pager --cli-connect-timeout 2 --cli-read-timeout 5 |
+if aws ssm get-parameter --name "$LOG_IP_HASH_SALT_REF" --with-decryption \
+  --query 'Parameter.[ARN,Name,Type,Value]' --output json --no-cli-pager --cli-connect-timeout 2 --cli-read-timeout 5 |
   jq -ce --arg name "$LOG_IP_HASH_SALT_REF" \
-    --arg prefix "arn:aws:secretsmanager:$AWS_REGION:$AWS_ACCOUNT_ID:secret:$LOG_IP_HASH_SALT_REF-" \
-    'select(.[1] == $name and (.[0] | startswith($prefix) and (ltrimstr($prefix) | test("^[A-Za-z0-9]{6}$"))))
-     | .[2] | strings'; then
+    --arg arn "arn:aws:ssm:$AWS_REGION:$AWS_ACCOUNT_ID:parameter$LOG_IP_HASH_SALT_REF" \
+    'select(.[0] == $arn and .[1] == $name and .[2] == "SecureString") | .[3] | strings | select(length > 0)'; then
     exit 0
 else
     # Capture both statuses before another command overwrites PIPESTATUS.

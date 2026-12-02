@@ -43,7 +43,7 @@
         <mxCell id="rt-z-obs" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F7F8F9;strokeColor=#7D8998;verticalAlign=top;align=left;spacing=8;fontSize=12;fontStyle=1;fontColor=#7D8998;" value="Observability" vertex="1">
           <mxGeometry x="950" y="760" width="770" height="290" as="geometry" />
         </mxCell>
-        <mxCell id="rt-legend" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B3B3B3;verticalAlign=top;align=left;spacing=6;spacingTop=0;fontSize=9;arcSize=8;" value="&lt;b&gt;1–10&lt;/b&gt; finalize · &lt;b&gt;A–C&lt;/b&gt; verify&lt;br&gt;dashed = trust · config · reconciliation&lt;br&gt;unmarked = app root&lt;br&gt;(foundation) = foundation root" vertex="1">
+        <mxCell id="rt-legend" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B3B3B3;verticalAlign=top;align=left;spacing=6;spacingTop=0;fontSize=9;arcSize=8;" value="&lt;b&gt;1–10&lt;/b&gt; finalize · &lt;b&gt;A–C&lt;/b&gt; verify&lt;br&gt;dashed = trust · config · reconciliation&lt;br&gt;unmarked = app root&lt;br&gt;(foundation) = foundation root&lt;br&gt;(bootstrap) = bootstrap root" vertex="1">
           <mxGeometry x="8" y="300" width="200" height="82" as="geometry" />
         </mxCell>
         <mxCell id="rt-users" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#232F3E;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=11;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.users;" value="&lt;b&gt;Users&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#5A6B7B&quot;&gt;HTTPS&lt;/font&gt;" vertex="1">
@@ -97,7 +97,7 @@
         <mxCell id="rt-kms-gate" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#DD344C;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=10;fontStyle=0;aspect=fixed;labelBackgroundColor=none;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.key_management_service;" value="&lt;b&gt;KMS operator-gate&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#5A6B7B&quot;&gt;develop only · signing keyset&lt;/font&gt;" vertex="1">
           <mxGeometry x="300" y="800" width="60" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="rt-secrets" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#DD344C;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=10;fontStyle=0;aspect=fixed;labelBackgroundColor=none;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.secrets_manager;" value="&lt;b&gt;Secrets Manager&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#5A6B7B&quot;&gt;(foundation)&lt;/font&gt;" vertex="1">
+        <mxCell id="rt-ssm-secrets" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#DD344C;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=10;fontStyle=0;aspect=fixed;labelBackgroundColor=none;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.parameter_store;" value="&lt;b&gt;SSM SecureString&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#5A6B7B&quot;&gt;runtime secrets · owner-managed&lt;/font&gt;" vertex="1">
           <mxGeometry x="470" y="800" width="60" height="60" as="geometry" />
         </mxCell>
         <mxCell id="rt-kms-data" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#DD344C;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=10;fontStyle=0;aspect=fixed;labelBackgroundColor=none;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.key_management_service;" value="&lt;b&gt;KMS app-data&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#5A6B7B&quot;&gt;CMK&lt;/font&gt;" vertex="1">
@@ -161,7 +161,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="rt-e-api-sfn-label" connectable="0" parent="rt-e-api-sfn" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=9;fontColor=#404040;labelBackgroundColor=#FFFFFF;" value="status · cancel" vertex="1">
+        <mxCell id="rt-e-api-sfn-label" connectable="0" parent="rt-e-api-sfn" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=9;fontColor=#404040;labelBackgroundColor=#FFFFFF;" value="cancel" vertex="1">
           <mxGeometry relative="1" x="0.35" as="geometry">
             <mxPoint as="offset" />
           </mxGeometry>
@@ -374,7 +374,7 @@
         <mxCell id="rt-ops-sns" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#E7157B;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=10;fontStyle=0;aspect=fixed;labelBackgroundColor=none;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.sns;" value="&lt;b&gt;SNS&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#5A6B7B&quot;&gt;ops-actionable&lt;/font&gt;" vertex="1">
           <mxGeometry x="1650" y="940" width="60" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="rt-pipeline-events" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#C925D1;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=10;fontStyle=0;aspect=fixed;labelBackgroundColor=none;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.codepipeline;" value="&lt;b&gt;Target pipeline&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#5A6B7B&quot;&gt;FAILED events&lt;/font&gt;" vertex="1">
+        <mxCell id="rt-pipeline-events" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#C925D1;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=10;fontStyle=0;aspect=fixed;labelBackgroundColor=none;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.codepipeline;" value="&lt;b&gt;Target pipeline&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:9px&quot; color=&quot;#5A6B7B&quot;&gt;(bootstrap) · FAILED events&lt;/font&gt;" vertex="1">
           <mxGeometry x="1370" y="950" width="40" height="40" as="geometry" />
         </mxCell>
         <mxCell id="rt-e-cw-actionable" parent="1" edge="1" source="rt-cw" target="rt-ops-eb" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#545B64;strokeWidth=1;fontSize=9;fontColor=#545B64;labelBackgroundColor=#FFFFFF;jumpStyle=arc;jumpSize=6;endArrow=classic;endFill=1;dashed=0;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;">
@@ -421,8 +421,8 @@
         <mxCell id="rt-admission-icon" parent="1" style="ellipse;html=1;aspect=fixed;fillColor=#FFFFFF;strokeColor=#ED7100;fontColor=#ED7100;fontSize=18;align=center;verticalAlign=middle;" value="✓" vertex="1">
           <mxGeometry as="geometry" x="522" y="252" width="24" height="24" />
         </mxCell>
-        <mxCell id="rt-admission-note" parent="1" style="text;html=1;align=left;verticalAlign=top;fontSize=9;fontColor=#5A6B7B;" value="&lt;b&gt;API admission&lt;/b&gt;&lt;br&gt;main: Turnstile (new session)&lt;br&gt;Session access: capability" vertex="1">
-          <mxGeometry as="geometry" x="552" y="246" width="136" height="46" />
+        <mxCell id="rt-admission-note" parent="1" style="text;html=1;align=left;verticalAlign=top;fontSize=9;fontColor=#5A6B7B;" value="&lt;b&gt;API admission&lt;/b&gt;&lt;br&gt;main: Turnstile&lt;br&gt;(session · vote · finalize)&lt;br&gt;Session access: capability" vertex="1">
+          <mxGeometry as="geometry" x="552" y="241" width="136" height="46" />
         </mxCell>
         <mxCell id="rt-develop-label" parent="1" style="text;html=1;align=center;verticalAlign=middle;fontSize=9;fontColor=#404040;" value="develop" vertex="1">
           <mxGeometry as="geometry" x="125" y="73" width="70" height="14" />
@@ -459,7 +459,7 @@
         <mxCell id="image-build" parent="1" vertex="1" value="&lt;b&gt;Source → Image build&lt;/b&gt;&lt;br&gt;Exact commit · linux/amd64 · CUDA cache&lt;br&gt;ImageID, container smoke, scan and signing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#8799AB;fontSize=16;fontColor=#232F3E;spacingLeft=55;">
           <mxGeometry x="420" y="300" width="410" height="110" as="geometry" />
         </mxCell>
-        <mxCell id="plan" parent="1" vertex="1" value="&lt;b&gt;Plan&lt;/b&gt;&lt;br&gt;Verify signed digest · build site and ZIPs&lt;br&gt;Save Terraform plan · production approval" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#8799AB;fontSize=16;fontColor=#232F3E;spacingLeft=55;">
+        <mxCell id="plan" parent="1" vertex="1" value="&lt;b&gt;Plan&lt;/b&gt;&lt;br&gt;Build Lambda ZIPs · verify signed digest&lt;br&gt;Save Terraform plan · build site&lt;br&gt;Production approval follows" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#8799AB;fontSize=16;fontColor=#232F3E;spacingLeft=55;">
           <mxGeometry x="420" y="450" width="410" height="120" as="geometry" />
         </mxCell>
         <mxCell id="app" parent="1" vertex="1" value="&lt;b&gt;Apply → Static → Smoke&lt;/b&gt;&lt;br&gt;Apply saved plan · publish frontend&lt;br&gt;Check published function and signature verifier&lt;br&gt;Normal develop: prove S0 and reject altered seal" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EAF2F8;strokeColor=#8799AB;fontSize=16;fontColor=#232F3E;spacingLeft=55;">
@@ -468,7 +468,7 @@
         <mxCell id="storage" parent="1" vertex="1" value="&lt;b&gt;Protected S3 storage&lt;/b&gt;&lt;br&gt;Encrypted state and native lock&lt;br&gt;Versioned pipeline execution artifacts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#8799AB;fontSize=16;fontColor=#232F3E;spacingLeft=55;">
           <mxGeometry x="960" y="200" width="360" height="180" as="geometry" />
         </mxCell>
-        <mxCell id="drift" parent="1" vertex="1" value="&lt;b&gt;Local Terraform plan&lt;/b&gt;&lt;br&gt;Target administrator&lt;br&gt;Exact source / inputs / provider lock&lt;br&gt;Existing backend and state lock&lt;br&gt;0 no change / 2 changes / 1 failure" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF3E0;strokeColor=#8799AB;fontSize=16;fontColor=#232F3E;">
+        <mxCell id="drift" parent="1" vertex="1" value="&lt;b&gt;Local Terraform plan&lt;/b&gt;&lt;br&gt;Target administrator&lt;br&gt;Exact source / inputs / provider lock&lt;br&gt;Existing backend and state lock&lt;br&gt;-detailed-exitcode:&lt;br&gt;0 no change / 2 changes / 1 failure" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF3E0;strokeColor=#8799AB;fontSize=16;fontColor=#232F3E;">
           <mxGeometry x="30" y="590" width="300" height="210" as="geometry" />
         </mxCell>
         <mxCell id="retention" parent="1" vertex="1" value="&lt;b&gt;ECR&lt;/b&gt;&lt;br&gt;Twenty runtime images&lt;br&gt;Separate mutable BuildKit cache" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF3E0;strokeColor=#8799AB;fontSize=16;fontColor=#232F3E;spacingLeft=55;">

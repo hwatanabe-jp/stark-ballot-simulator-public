@@ -3,7 +3,7 @@
  *
  * An append-only public bulletin board for vote commitments,
  * implementing the Certificate Transparency model with:
- * - Append-only Merkle tree (using RFC 6962 / CT)
+ * - Append-only Merkle tree with RFC 6962 tree structure and tagged vote commitments
  * - Monotonically increasing indices
  * - Root history tracking
  * - Consistency and inclusion proofs
@@ -69,7 +69,7 @@ function generateBulletinLogId(seed: string): string {
 }
 
 /**
- * Simple Bulletin Board using an RFC 6962 / CT Merkle Tree
+ * Bulletin board with application-specific leaf hashing and consistency proof encoding.
  *
  * Provides an append-only log for vote commitments with
  * cryptographic guarantees of integrity and consistency.

@@ -1,6 +1,6 @@
 /**
  * Tests for consistency proof verification
- * Following RFC 6962 Certificate Transparency specification
+ * Covers the bulletin board's consistency proof encoding and expected roots.
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -52,7 +52,7 @@ describe('consistency-verifier', () => {
       });
     });
 
-    it('passes the admitted tree sizes to the RFC 6962 verifier', () => {
+    it('passes the admitted tree sizes to the bulletin-board verifier', () => {
       const mockResponse: AdmittedConsistencyProof = {
         fromTreeSize: mockOldSize,
         toTreeSize: mockNewSize,

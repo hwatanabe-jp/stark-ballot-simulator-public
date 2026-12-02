@@ -24,6 +24,7 @@
   - [4 段階検証モデル](verification/four-stage-model.md)
   - [検証の実行フロー](verification/design-and-flow.md)
   - [Verified の表示条件](verification/gating-logic.md)
+  - [チェック一覧](verification/checks-catalog.md)
 
 - [改ざんシナリオ](tamper/index.md)
   - [シナリオの変更内容と検出結果](tamper/scenarios.md)
@@ -39,6 +40,7 @@
   - [AWS サービスの役割分担](aws/design-and-services.md)
   - [データ配置と保存先](aws/topology.md)
   - [非同期プローバー](aws/async-prover.md)
+  - [検証ワーカー](aws/verification-worker.md)
   - [コンテナイメージの署名検証](aws/image-signing.md)
   - [Terraform とデプロイ管理](aws/terraform.md)
   - [監視と障害調査](aws/observability.md)
@@ -51,7 +53,6 @@
 - [API リファレンス](api/index.md)
   - [エンドポイント一覧](api/endpoints.md)
   - [セッションの保存と継続](api/session-lifecycle.md)
-- [チェック一覧](verification/checks-catalog.md)
 
 ---
 

@@ -1,6 +1,8 @@
 import { spawn, type StdioOptions } from 'node:child_process';
 import { promises as fs, constants as fsConstants } from 'node:fs';
 import path from 'node:path';
+import type { Writable } from 'node:stream';
+import type { ZkVMJournal } from '@stark-ballot/zkvm-contract/zkvm/types';
 import {
   parseVerifierServiceExitCode,
   parseVerifierServiceProtocol,
@@ -30,6 +32,7 @@ export class VerifierServiceExecutionError extends Error {
 }
 
 export interface VerifierInvocationOptions {
+  expectedJournal: ZkVMJournal;
   bundlePath: string;
   expectedImageId: string;
   reportPath: string;
@@ -66,6 +69,7 @@ interface SpawnOptions {
 }
 
 interface SpawnedProcess {
+  stdin: Writable | null;
   stdout: NodeJS.ReadableStream | null;
   stderr: NodeJS.ReadableStream | null;
   on(event: 'error', listener: (error: Error) => void): void;
@@ -117,7 +121,25 @@ function createBoundedStreamCapture(limitBytes: number): BoundedStreamCapture {
   };
 }
 
-export async function invokeVerifierService(options: VerifierInvocationOptions): Promise<VerifierInvocationResult> {
+/** The standalone seal probe admits a single receipt JSON file. */
+export async function invokeVerifierService(
+  options: Omit<VerifierInvocationOptions, 'expectedJournal'>,
+): Promise<VerifierInvocationResult> {
+  if (path.extname(options.bundlePath).toLowerCase() !== '.json' || !(await fs.stat(options.bundlePath)).isFile()) {
+    throw new Error('Standalone receipt verification requires a receipt JSON file');
+  }
+  return runVerifierService(options);
+}
+
+export async function verifyBundleJournal(options: VerifierInvocationOptions): Promise<VerifierInvocationResult> {
+  if (!options.expectedJournal) throw new Error('Expected journal is required');
+  return runVerifierService(options, JSON.stringify(options.expectedJournal));
+}
+
+async function runVerifierService(
+  options: Omit<VerifierInvocationOptions, 'expectedJournal'>,
+  journalInput?: string,
+): Promise<VerifierInvocationResult> {
   const binaryPath = await resolveBinaryPath(options.binaryPath);
 
   await fs.mkdir(path.dirname(options.reportPath), { recursive: true });
@@ -131,6 +153,7 @@ export async function invokeVerifierService(options: VerifierInvocationOptions):
     '--output',
     options.reportPath,
     '--quiet',
+    ...(journalInput === undefined ? [] : ['--expected-journal', '-']),
   ];
 
   const spawnFn: SpawnImpl =
@@ -139,7 +162,7 @@ export async function invokeVerifierService(options: VerifierInvocationOptions):
       return spawn(command, args, spawnOptions);
     });
   const child = spawnFn(binaryPath, args, {
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
     env: {
       ...process.env,
     },
@@ -147,8 +170,8 @@ export async function invokeVerifierService(options: VerifierInvocationOptions):
 
   const stderrCapture = createBoundedStreamCapture(VERIFIER_STDERR_CAPTURE_LIMIT_BYTES);
 
-  if (!child.stdout || !child.stderr) {
-    throw new Error('verifier-service did not provide stdout/stderr streams');
+  if (!child.stdin || !child.stdout || !child.stderr) {
+    throw new Error('verifier-service did not provide process streams');
   }
 
   child.stdout.on('data', () => undefined);
@@ -157,11 +180,16 @@ export async function invokeVerifierService(options: VerifierInvocationOptions):
     stderrCapture.append(data);
   });
 
+  const inputStream = child.stdin;
   const exitCode: number | null = await new Promise((resolve, reject) => {
+    inputStream.on('error', () =>
+      reject(new VerifierServiceExecutionError('Expected journal delivery failed', stderrCapture.diagnostics())),
+    );
     child.on('error', () =>
       reject(new VerifierServiceExecutionError('verifier-service process failed', stderrCapture.diagnostics())),
     );
     child.on('close', (code) => resolve(code));
+    inputStream.end(journalInput);
   });
 
   if (exitCode === null) {

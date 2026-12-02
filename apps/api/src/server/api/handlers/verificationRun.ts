@@ -16,7 +16,7 @@ import { runVerificationRoute } from '@stark-ballot/api-contract/routes';
 import { respondWithRoute, respondWithRouteError } from '../utils/responseSchema';
 import { resolveTrustedLocalBundleReference } from '../adapters/trustedLocalBundleReference';
 import { isSupportedJournalMethodVersion } from '@stark-ballot/zkvm-contract/zkvm/journal-guards';
-import { invokeVerifierService } from '@stark-ballot/node-adapters/verifier-service-client';
+import { verifyBundleJournal } from '@stark-ballot/node-adapters/verifier-service-client';
 import { logger } from '@stark-ballot/diagnostics/logger';
 import { hashSessionIdForLogging } from '@stark-ballot/diagnostics/logging';
 import {
@@ -209,6 +209,7 @@ async function enqueueVerificationWork(
 type VerificationAdmission<T> = { value: T } | { response: RouteBoundResponse<typeof runVerificationRoute> };
 
 interface VerificationExecution {
+  expectedJournal: FinalizationResultAuthority['journal'];
   context: VerificationRunContext;
   bundleReference: VerificationBundleReference;
   expectedImageId: string;
@@ -342,15 +343,17 @@ async function runLocalVerification(
   context: VerificationRunContext,
   bundleReference: Extract<VerificationBundleReference, { mode: 'local_bundle' }>,
   expectedImageId: string,
+  expectedJournal: FinalizationResultAuthority['journal'],
 ): Promise<RouteBoundResponse<typeof runVerificationRoute>> {
   const { sessionId, store, finalizeRateLimit } = context;
   const { clientIp: resolvedClientIp, rateLimiter } = finalizeRateLimit;
   const { finalizationId: bundleFinalizationId, bundlePath, reportPath } = bundleReference;
   let completedVerificationResult: VerificationResult;
   try {
-    const invocation = await invokeVerifierService({
+    const invocation = await verifyBundleJournal({
       bundlePath,
       expectedImageId,
+      expectedJournal,
       reportPath,
     });
 
@@ -395,7 +398,7 @@ async function startVerification(
     await context.store.rollbackVerificationResult(context.sessionId, bundleReference.finalizationId);
     return internalError('Runtime profile does not admit synchronous S3 verification');
   }
-  return runLocalVerification(context, bundleReference, expectedImageId);
+  return runLocalVerification(context, bundleReference, expectedImageId, execution.expectedJournal);
 }
 
 export async function runVerificationHandler({
@@ -424,6 +427,7 @@ export async function runVerificationHandler({
     context,
     bundleReference,
     expectedImageId: image.value,
+    expectedJournal: finalizationResult.journal,
     deliveryMetadata,
     targetAwsExternal: runtimeProfile.external.kind === 'aws',
   };

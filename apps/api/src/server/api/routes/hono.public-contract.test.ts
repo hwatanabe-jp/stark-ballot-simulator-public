@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createHonoApp as createConfiguredHonoApp, type HonoAppOptions } from './hono';
+import { sessionBulletinRoute } from '@stark-ballot/api-contract/routes';
+import { FileMockSessionStore } from '@stark-ballot/aws-adapters/store/fileMockSessionStore';
+import { MockSessionStore } from '@stark-ballot/aws-adapters/store/mockSessionStore';
 import { getGlobalStore } from '@stark-ballot/aws-adapters/store/storeInstance';
 import { createMockVoteStore, type MockVoteStore } from '../../test-support/mockVoteStore';
 import type { FinalizationRecord } from '@stark-ballot/application/finalize/finalization-record';
@@ -12,6 +15,7 @@ import { createUnavailableFinalizationArtifacts } from '@stark-ballot/applicatio
 import { asFinalizationId } from '@stark-ballot/application/finalize/finalization-id';
 import type { VerificationResultRecord } from '@stark-ballot/application/finalize/finalization-result-store';
 import type { ArtifactReader } from '@stark-ballot/application/verification/artifact-reader';
+import * as verificationRead from '@stark-ballot/application/verification/prepare-verification-read';
 import type { AwsVerificationDeliveryMetadataInput } from '@stark-ballot/aws-adapters/finalize/finalizationDeliveryMetadataStore';
 import { createTestJournal } from '@stark-ballot/test-support/testing/test-helpers';
 import { createTestPublicInputArtifact } from '@stark-ballot/test-support/testing/public-input-artifact';
@@ -44,7 +48,7 @@ import { buildDefaultElectionConfig, hashElectionConfig } from '@stark-ballot/zk
 import { buildCanonicalZkVMInputFromSession } from '@stark-ballot/application/zkvm-input/private-input-contract';
 import { SimpleBulletinBoard } from '@stark-ballot/domain/bulletin/simple-bulletin-board';
 import { normalizeHex } from '@stark-ballot/domain/utils/hex';
-import { logger } from '@stark-ballot/diagnostics/logger';
+import { configureLogger, logger } from '@stark-ballot/diagnostics/logger';
 import { hashSessionIdForLogging } from '@stark-ballot/diagnostics/logging';
 import type { VerificationResult } from '@stark-ballot/verification/shared/types';
 import { buildCloseStatement, buildElectionManifest } from '@stark-ballot/verification/public-audit-artifacts';
@@ -349,6 +353,57 @@ function authHeaders(id = sessionId): Record<string, string> {
   return {
     [SESSION_CAPABILITY_HEADER]: createSessionCapabilityToken({ sessionId: id }, capabilitySecret),
   };
+}
+
+async function expectVerificationReadFailure(
+  requestedFinalizationId: string,
+  failure: verificationRead.VerificationReadFailure,
+  logFinalizationId = true,
+): Promise<void> {
+  const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  configureLogger({ format: 'json', jsonOutputMode: 'lambda-native' });
+  let response: Response;
+  try {
+    response = await createHonoApp().fetch(
+      new Request(`http://localhost/api/sessions/${sessionId}/finalizations/${requestedFinalizationId}/verification`, {
+        headers: authHeaders(),
+      }),
+      { requestContext: { extendedRequestId: 'verification-read-request' } },
+    );
+  } finally {
+    configureLogger({ format: 'text', jsonOutputMode: 'serialized' });
+  }
+  const status = failure.availability === 'corrupt' ? 500 : failure.reason === 'finalization_not_current' ? 404 : 400;
+  const code =
+    status === 500 ? 'INVALID_FINALIZATION_ARTIFACT' : status === 404 ? 'VERIFICATION_NOT_FOUND' : 'USER_NOT_VOTED';
+  expect(response.status).toBe(status);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect(response.headers.get('x-request-id')).toBe('verification-read-request');
+  const payload = await readJsonRecord(response, 'verification read failure');
+  expect(payload).toEqual({
+    error: { code, message: expect.any(String) },
+    meta: { requestId: response.headers.get('x-request-id') },
+  });
+  expect(JSON.stringify(payload)).not.toContain(failure.reason);
+  const level = failure.availability === 'corrupt' ? 'error' : 'warn';
+  const calls = [...warnings.mock.calls, ...errors.mock.calls].filter(
+    ([record]) => getStringProperty(record, 'event') === 'verification_read_failed',
+  );
+  expect(calls).toEqual([
+    [
+      expect.objectContaining({
+        event: 'verification_read_failed',
+        level,
+        ...failure,
+        session_id_hash: hashSessionIdForLogging(sessionId),
+        request_id: 'verification-read-request',
+        ...(logFinalizationId ? { finalization_id: requestedFinalizationId } : {}),
+      }),
+    ],
+  ]);
+  if (!logFinalizationId) expect(calls[0]?.[0]).not.toHaveProperty('finalization_id');
+  expect(JSON.stringify(calls)).not.toContain(sessionId);
 }
 
 const expectedVerificationFailures = [
@@ -702,6 +757,56 @@ describe('mounted Hono public contract behavior', () => {
     });
   });
 
+  it('advertises the validation errors observed at bulletin pagination boundaries', async () => {
+    const records = buildCanonicalEvidenceRecords();
+    vi.mocked(getGlobalStore).mockReturnValue(createStoreWithRecords(records));
+    const app = createHonoApp();
+    const url = `http://localhost/api/sessions/${sessionId}/bulletin`;
+    const init = { headers: authHeaders() };
+    const invalidQueries = [
+      'offset=',
+      'offset=abc',
+      'offset=-1',
+      'offset=1.5',
+      'offset=9007199254740992',
+      'limit=1001',
+    ];
+    captureExpectedWarnings(invalidQueries.map(() => httpRequestWarning(400)));
+
+    const unpaged = await app.request(url, init);
+    expect(unpaged.status).toBe(200);
+    const full = await readJsonRecord(unpaged);
+    expect(full).toMatchObject({ data: { commitments: [records.voting.votes.get(0)?.commit] } });
+    expect(full['meta']).not.toHaveProperty('page');
+
+    const firstPage = await app.request(`${url}?limit=1`, init);
+    expect(firstPage.status).toBe(200);
+    expect(await readJsonRecord(firstPage)).toMatchObject({
+      data: { commitments: [records.voting.votes.get(0)?.commit] },
+      meta: { page: { hasMore: false, nextOffset: null } },
+    });
+
+    for (const offset of ['2', '1001', String(Number.MAX_SAFE_INTEGER)]) {
+      const response = await app.request(`${url}?offset=${offset}`, init);
+      expect(response.status).toBe(200);
+      expect(await readJsonRecord(response)).toMatchObject({
+        data: { commitments: [], treeSize: 1 },
+        meta: { page: { hasMore: false, nextOffset: null } },
+      });
+    }
+
+    const observed = new Set<string | undefined>();
+    for (const query of invalidQueries) {
+      const response = await app.request(`${url}?${query}`, init);
+      expect(response.status, query).toBe(400);
+      const code = getApiErrorCode(await readJsonRecord(response));
+      expect(code, query).toBe('INVALID_REQUEST');
+      observed.add(code);
+    }
+    const declared = sessionBulletinRoute.publicErrors.responses.filter((error) => error.status === 400);
+    expect(new Set(declared.map((error) => error.code))).toEqual(observed);
+  });
+
   it('projects canonical bulletin pagination and consistency fields without changing Merkle evidence', async () => {
     const records = buildCanonicalEvidenceRecords();
     vi.mocked(getGlobalStore).mockReturnValue(createStoreWithRecords(records));
@@ -875,6 +980,83 @@ describe('mounted Hono public contract behavior', () => {
     expect(verify.status).toBe(400);
     expect(getApiErrorCode(payload)).toBe('SESSION_NOT_FINALIZED');
     expect(artifactRead).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { requested: 'execution-stale', logId: true },
+    { requested: 'a'.repeat(129), logId: false },
+    { requested: String(sessionId), logId: false },
+  ])(
+    'correlates an unavailable verification read within the finalization ID privacy bounds',
+    async ({ requested, logId }) => {
+      vi.mocked(getGlobalStore).mockReturnValue(createStoreWithRecords(buildCanonicalEvidenceRecords()));
+      await expectVerificationReadFailure(
+        requested,
+        { availability: 'unavailable', reason: 'finalization_not_current' },
+        logId,
+      );
+    },
+  );
+
+  it('reports corrupt verification authority when the recorded vote is missing', async () => {
+    vi.mocked(getGlobalStore).mockReturnValue(createStoreWithRecords());
+    await expectVerificationReadFailure(finalizationId, { availability: 'corrupt', reason: 'invalid_artifact' });
+  });
+
+  it.each([
+    { availability: 'unavailable', reason: 'user_vote_unavailable' },
+    { availability: 'corrupt', reason: 'incomplete_session_authority' },
+    { availability: 'corrupt', reason: 'session_identity_mismatch' },
+    { availability: 'corrupt', reason: 'voter_evidence_mismatch' },
+  ] satisfies verificationRead.VerificationReadFailure[])(
+    'logs $reason privately and returns the declared verification read error',
+    async (failure) => {
+      vi.mocked(getGlobalStore).mockReturnValue(createStoreWithRecords());
+      vi.spyOn(verificationRead, 'prepareVerificationRead').mockResolvedValueOnce(failure);
+      await expectVerificationReadFailure(finalizationId, failure);
+    },
+  );
+
+  it.each([
+    ['execution-stale', '', 409, 'FINALIZATION_NOT_CURRENT'],
+    ['execution-stale', '/observations', 409, 'VERIFICATION_OBSERVATION_CONFLICT'],
+    [finalizationId, '/observations', 500, 'INTERNAL_ERROR'],
+  ] as const)('preserves the verification mutation error %s %s %i %s', async (id, suffix, status, code) => {
+    vi.mocked(getGlobalStore).mockReturnValue(createStoreWithRecords());
+    const response = await createHonoApp().request(
+      `http://localhost/api/sessions/${sessionId}/finalizations/${id}/verification${suffix}`,
+      {
+        method: 'POST',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          suffix
+            ? {
+                castChecks: {
+                  cast_receipt_present: 'success',
+                  cast_choice_range: 'success',
+                  cast_random_format: 'success',
+                  cast_commitment_match: 'success',
+                },
+              }
+            : {},
+        ),
+      },
+    );
+    expect(response.status).toBe(status);
+    expect(getApiErrorCode(await readJsonRecord(response))).toBe(code);
+  });
+
+  it('preserves the public error when the session disappears during verification preparation', async () => {
+    captureExpectedWarnings([httpRequestWarning(404)]);
+    vi.mocked(getGlobalStore).mockReturnValue(createStoreWithRecords());
+    vi.spyOn(verificationRead, 'prepareVerificationRead').mockRejectedValueOnce(new Error('SESSION_NOT_FOUND'));
+
+    const response = await createHonoApp().request(
+      `http://localhost/api/sessions/${sessionId}/finalizations/${finalizationId}/verification`,
+      { headers: authHeaders() },
+    );
+    expect(response.status).toBe(404);
+    expect(getApiErrorCode(await readJsonRecord(response))).toBe('SESSION_NOT_FOUND');
   });
 
   it('includes the exact current journal when requested on the canonical verification route', async () => {
@@ -1185,48 +1367,48 @@ describe('mounted Hono public contract behavior', () => {
     expect(getSessionIdentity).not.toHaveBeenCalled();
   });
 
-  it('preserves SESSION_NOT_FOUND across every canonical verification binding', async () => {
-    captureExpectedWarnings([httpRequestWarning(404), httpRequestWarning(404), httpRequestWarning(404)]);
-    const getSessionIdentity = vi.fn(() => Promise.resolve(null));
-    vi.mocked(getGlobalStore).mockReturnValue(createMockVoteStore({ getSessionIdentity }));
-    const app = createHonoApp({ basePath: '/api', mode: 'lambda' });
-    const verificationUrl = `http://localhost/api/sessions/${sessionId}/finalizations/${finalizationId}/verification`;
-    const headers = {
-      ...authHeaders(),
-      'Content-Type': 'application/json',
+  it.each([
+    { name: 'memory', Store: MockSessionStore },
+    { name: 'file', Store: FileMockSessionStore },
+  ])('returns the route-specific 404 for an absent session in the $name store', async ({ Store }) => {
+    vi.mocked(getGlobalStore).mockReturnValue(new Store());
+    const app = createHonoApp();
+    const finalization = `finalizations/${finalizationId}`;
+    const castChecks = {
+      cast_receipt_present: 'success',
+      cast_choice_range: 'success',
+      cast_random_format: 'success',
+      cast_commitment_match: 'success',
     };
-    const [read, run, observation] = await Promise.all([
-      app.request(verificationUrl, { headers }),
-      app.request(verificationUrl, {
-        method: 'POST',
+    const routes: { path: string; body?: object; code?: string }[] = [
+      { path: 'progress' },
+      { path: 'votes', body: { vote: 'A', commitment: '0x' + 'a'.repeat(64), rand: '0x' + 'b'.repeat(64) } },
+      { path: 'finalizations', body: { scenarioId: 'S0' } },
+      { path: `${finalization}/cancel`, body: {} },
+      { path: 'finalizations/current' },
+      { path: `${finalization}/verification` },
+      { path: `${finalization}/verification`, body: {} },
+      { path: `${finalization}/verification/observations`, body: { castChecks } },
+      { path: 'bulletin' },
+      { path: 'bulletin/sth' },
+      { path: 'bulletin/consistency-proof?fromTreeSize=1&toTreeSize=2' },
+      { path: 'votes/00000000-0000-4000-8000-000000000001/inclusion-proof' },
+      { path: 'finalizations/current/bitmap-proofs/included/0' },
+      { path: 'finalizations/current/input-commitment' },
+      { path: `${finalization}/artifacts/bundle`, code: 'BUNDLE_NOT_FOUND' },
+      { path: `${finalization}/artifacts/report`, code: 'REPORT_NOT_FOUND' },
+    ];
+    const headers = { ...authHeaders(), Origin: 'http://localhost', 'Content-Type': 'application/json' };
+    for (const { path, body, code = 'SESSION_NOT_FOUND' } of routes) {
+      const method = body === undefined ? 'GET' : 'POST';
+      const response = await app.request(`http://localhost/api/sessions/${sessionId}/${path}`, {
+        method,
         headers,
-        body: '{}',
-      }),
-      app.request(`${verificationUrl}/observations`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          castChecks: {
-            cast_receipt_present: 'success',
-            cast_choice_range: 'success',
-            cast_random_format: 'success',
-            cast_commitment_match: 'success',
-          },
-        }),
-      }),
-    ]);
-
-    for (const [label, response] of [
-      ['read', read],
-      ['run', run],
-      ['observation', observation],
-    ] as const) {
-      expect(response.status, label).toBe(404);
-      expect(getApiErrorCode(await readJsonRecord(response, `${label} missing session`)), label).toBe(
-        'SESSION_NOT_FOUND',
-      );
+        body: JSON.stringify(body),
+      });
+      const error = getApiErrorCode(await readJsonRecord(response));
+      expect.soft([response.status, error], `${method} ${path}`).toEqual([404, code]);
     }
-    expect(getSessionIdentity).toHaveBeenCalledTimes(3);
   });
 
   it('preserves USER_NOT_VOTED through the mounted verification observation binding', async () => {

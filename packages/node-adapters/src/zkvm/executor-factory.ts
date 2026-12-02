@@ -29,7 +29,7 @@ export function createZkVMExecutor(proofProfile: ZkVMProofProfile): Promise<ZkVM
     });
   }
 
-  logger.info('[zkVM] Using real zkVM executor with STARK proof generation');
+  logger.info('[zkVM] Using the RISC Zero executor');
   if (proofProfile.evidence === 'development') {
     logger.warn('[zkVM] WARNING: development evidence selected - No real STARK proofs will be generated!');
   }

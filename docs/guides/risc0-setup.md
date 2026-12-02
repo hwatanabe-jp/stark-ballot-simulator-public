@@ -56,8 +56,7 @@ cargo risczero --version
 
 host Rust `1.100.1` と guest toolchain は別物です。`rzup install rust
 1.97.0` は RISC Zero の guest toolchain tag `r0.1.97.0` を選びます。
-初回はダウンロードと
-ビルドで時間がかかります。
+ビルド済みのバイナリを取得して展開します。
 
 ## 4. このリポジトリの zkVM をビルドして動作確認
 

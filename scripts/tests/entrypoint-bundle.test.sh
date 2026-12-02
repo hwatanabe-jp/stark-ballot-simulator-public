@@ -718,6 +718,32 @@ fi
   jq -es 'all(.[]; type == "object") and any(.[]; .event == "prover_summary" and .category == "input")' "$run_log" >/dev/null
   ! grep -Eq 'private-.*canary|s3://|zkvm-input-' "$run_log" || exit 1
   jq -e '. == {"category":"input"}' "$PROVER_WORK_DIR/output/failure-marker.json" >/dev/null
+
+  # /dev/full is the failing log sink for summaries, structured logs, their fallback, and local text.
+  unset INPUT_S3_BUCKET OUTPUT_S3_BUCKET
+  export INPUT_PATH="${ROOT_DIR}/zkvm/test-data/test-fixture-valid.json"
+  export HOST_BIN="${tmp_dir}/receipt-host"
+  cat >"$HOST_BIN" <<'HOST'
+#!/bin/bash
+printf 'fixture receipt\n' >"${1%.json}-receipt.json"
+HOST
+  chmod +x "$HOST_BIN"
+  for RUNTIME_PROFILE in target-aws-async local-proof-production; do
+    PROVER_WORK_DIR="${tmp_dir}/diagnostic-write-${RUNTIME_PROFILE}"
+    mkdir -m 700 "$PROVER_WORK_DIR"
+    if ! bash "$ENTRYPOINT_PATH" >/dev/full 2>/dev/null; then
+      echo "Diagnostic write failure interrupted a successful host in $RUNTIME_PROFILE" >&2
+      exit 1
+    fi
+    grep -qx 'fixture receipt' "$PROVER_WORK_DIR"/output/*-receipt.json
+    PROVER_WORK_DIR="${PROVER_WORK_DIR}-failed"
+    mkdir -m 700 "$PROVER_WORK_DIR"
+    if HOST_BIN=/bin/false bash "$ENTRYPOINT_PATH" >/dev/full 2>/dev/null; then
+      echo "Diagnostic write failure masked a failed host in $RUNTIME_PROFILE" >&2
+      exit 1
+    fi
+    jq -e '. == {"category":"prover_execution"}' "$PROVER_WORK_DIR/output/failure-marker.json" >/dev/null
+  done
 )
 
 exact_stage_dir="${tmp_dir}/exact-stage"

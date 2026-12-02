@@ -49,38 +49,12 @@ const TARGET_RUNTIME_REFERENCE_SUFFIXES: Record<RuntimeConfigReferenceName, stri
   VITE_TURNSTILE_SITE_KEY: 'config/vite-turnstile-site-key',
 };
 
-function normalizeAbsolutePath(path: string): string {
-  return path.startsWith('/') ? path : `/${path}`;
-}
-
-function secretNameMatchesExpectedPath(secretResource: string, expectedPath: string): boolean {
-  const secretName = normalizeAbsolutePath(secretResource);
-  return secretName === expectedPath || new RegExp(`^${escapeRegExp(expectedPath)}-[A-Za-z0-9]{6}$`).test(secretName);
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 function referenceEnvName(name: RuntimeConfigReferenceName): RuntimeConfigReferenceEnvName {
   return `${name}_REF`;
 }
 
 function referenceConfigError(name: RuntimeConfigReferenceName, message: string): RuntimeConfigValidationError {
   return new RuntimeConfigValidationError([referenceEnvName(name)], undefined, message);
-}
-
-function requiredMatchGroup(
-  name: RuntimeConfigReferenceName,
-  match: RegExpExecArray,
-  index: number,
-  errorMessage: string,
-): string {
-  const value = match[index];
-  if (!value) {
-    throw referenceConfigError(name, errorMessage);
-  }
-  return value;
 }
 
 function expectedRuntimeConfigReferencePaths(
@@ -117,7 +91,7 @@ export function validateRuntimeConfigReferenceSource(
 ): string {
   const value = rawReference?.trim();
   if (!value) {
-    throw referenceConfigError(name, `${name}_REF must be set to an SSM parameter path or approved secret/config ARN.`);
+    throw referenceConfigError(name, `${name}_REF must be set to an SSM parameter path or ARN.`);
   }
   if (isUnresolvedRuntimeSecretPlaceholder(value)) {
     throw referenceConfigError(name, `${name}_REF must not be an unresolved runtime secret placeholder.`);
@@ -130,7 +104,7 @@ export function validateRuntimeConfigReferenceSource(
     lowered.includes('placeholder') ||
     lowered.startsWith('change-me')
   ) {
-    throw referenceConfigError(name, `${name}_REF must reference a target-account SSM or Secrets Manager source.`);
+    throw referenceConfigError(name, `${name}_REF must reference a target-account SSM source.`);
   }
 
   const expectedPaths = expectedRuntimeConfigReferencePaths(name, options);
@@ -149,67 +123,18 @@ function validateRuntimeReferenceArn(
   options: RuntimeConfigReferenceValidationOptions,
   expectedPaths: string[],
 ): void {
-  const arnMatch = /^arn:aws:(ssm|secretsmanager):([^:]+):([0-9]{12}):(.+)$/.exec(value);
-  if (!arnMatch) {
-    throw referenceConfigError(
-      name,
-      `${name}_REF must be an absolute SSM parameter path or approved secret/config ARN.`,
-    );
+  const match = /^arn:aws:ssm:([^:]+):([0-9]{12}):parameter(\/.+)$/.exec(value);
+  if (!match?.[1] || !match[2] || !match[3]) {
+    throw referenceConfigError(name, `${name}_REF must be an absolute SSM parameter path or ARN.`);
   }
-  const service = requiredMatchGroup(
-    name,
-    arnMatch,
-    1,
-    `${name}_REF must be an absolute SSM parameter path or approved secret/config ARN.`,
-  );
-  const region = requiredMatchGroup(
-    name,
-    arnMatch,
-    2,
-    `${name}_REF must be an absolute SSM parameter path or approved secret/config ARN.`,
-  );
-  const accountId = requiredMatchGroup(
-    name,
-    arnMatch,
-    3,
-    `${name}_REF must be an absolute SSM parameter path or approved secret/config ARN.`,
-  );
-  const resource = requiredMatchGroup(
-    name,
-    arnMatch,
-    4,
-    `${name}_REF must be an absolute SSM parameter path or approved secret/config ARN.`,
-  );
+  const [, region, accountId, parameterPath] = match;
   if (options.expectedRegion && region !== options.expectedRegion) {
     throw referenceConfigError(name, `${name}_REF region must match AWS_REGION/AWS_DEFAULT_REGION.`);
   }
   if (options.expectedAccountId && accountId !== options.expectedAccountId) {
     throw referenceConfigError(name, `${name}_REF account must match AWS_ACCOUNT_ID.`);
   }
-  validateRuntimeReferenceResource(name, service, resource, expectedPaths);
-}
-
-function validateRuntimeReferenceResource(
-  name: RuntimeConfigReferenceName,
-  service: string,
-  resource: string,
-  expectedPaths: string[],
-): void {
-  if (service === 'ssm') {
-    if (!resource.startsWith('parameter/')) {
-      throw referenceConfigError(name, `${name}_REF must reference an SSM parameter or Secrets Manager secret.`);
-    }
-    const parameterPath = normalizeAbsolutePath(resource.slice('parameter/'.length));
-    assertExpectedReferencePath(name, parameterPath, expectedPaths);
-    return;
-  }
-  if (!resource.startsWith('secret:')) {
-    throw referenceConfigError(name, `${name}_REF must reference an SSM parameter or Secrets Manager secret.`);
-  }
-  const secretName = resource.slice('secret:'.length);
-  if (!expectedPaths.some((expectedPath) => secretNameMatchesExpectedPath(secretName, expectedPath))) {
-    throw referenceConfigError(name, `${name}_REF must reference ${formatExpectedReferencePaths(expectedPaths)}.`);
-  }
+  assertExpectedReferencePath(name, parameterPath, expectedPaths);
 }
 
 function normalizeReference(

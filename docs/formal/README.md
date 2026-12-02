@@ -73,7 +73,7 @@ TypeScript and Rust coverage:
   checks successful, unconfigured `recorded_sth_third_party` rows of `not_run`
   and `pending` yield `verified_with_limitations` in either order. A failed
   `stark_receipt_verify` on that input yields `proof_verification_failed`.
-  Configuring STH sources makes the third-party check required. Public resource
+  Configuring STH sources makes `recorded_sth_third_party` required. Public resource
   admission requires unique check IDs in canonical order. On direct inputs that
   repeat a required check, the two can choose different blocking verdicts: for
   `stark_receipt_verify` as `pending` and `failed`, Lean reports proof failure
@@ -97,12 +97,12 @@ TypeScript and Rust coverage:
   fields; generated vector `id` labels are not part of the modeled pre-hash
   bytes.
 - The bitmap vectors cover 0, 1, 3, 7, 8, 9, 31, 32, 33, 63, 64, 65, 255,
-  256, 257, 511, 512, 513 and 1025 slots. Each nonempty case has included and
-  seen commitments, varied deterministic test seeds, leaf count, nonce,
-  exact leaf preimage, leaf hash, root and sibling path. TypeScript and Rust
-  compare all of these with their implementations; the 64-slot case requires
-  64 leaves and six siblings. Both readers require the probe indices and
-  expected slot values, and the empty case has an empty `commitments` array.
+  256, 257, 511, 512, 513 and 1025 slots. Nonempty cases use varied deterministic
+  seeds for included and seen commitments. TypeScript and Rust check leaf counts,
+  nonces, roots and sibling paths. Both match the computed leaf hash and SHA-256
+  of the vector preimage against the vector leaf hash. The 64-slot case requires
+  64 leaves and six siblings. Both readers require probe indices and expected slot
+  values. The empty case has `"commitments": []`.
 - The guest model captures duplicate-index rejection, invalid presented slots,
   candidate-indexed tally increments, commitment reservation before
   inclusion-proof rejection, and retained rejection classifications. Its
@@ -135,10 +135,10 @@ The Rust correspondence tests use the exact serde envelope admission in
 `zkvm/contract-core/src/formal_vector_test_support.rs` and assert the same
 metadata against the Rust constants before consuming a payload.
 
-Lean remains an independent model and deterministic evidence producer. The
-emitter does not generate TypeScript or Rust runtime implementations; each
-runtime retains its own constants and behavior, and the correspondence tests
-compare them through the admitted envelopes.
+Lean models the constants independently and emits deterministic vectors.
+TypeScript reads the method version, input commitment format version, and tally
+width from the Rust-owned descriptor's generated bindings. Tests compare both
+runtimes with the admitted vectors.
 
 ## Stable Artifacts and Audit
 
@@ -146,13 +146,12 @@ The stable public outputs are `formal-report.json`, `formal-audit.json`, and the
 summary, display, input commitment, bitmap, check-definition, and guest-model
 files under `generated-vectors/`.
 
-`formal-report.json` omits volatile fields such as `generatedAt` and
-`repoCommit`, lists theorem claims and assumptions, records the current envelope
-discriminator, and owns the exhaustive generated-vector path-to-kind registry.
-It is checked by a targeted Vitest schema test. `formal-audit.json` records
-theorem statement hashes, byte-for-byte generated-vector hashes, checked
-`#print axioms` dependency summaries, the proof-hygiene scan summary, and the
-native-decision allowlist.
+`formal-report.json` lists theorem claims, assumptions, the envelope discriminator,
+and the path-to-kind registry defined in `EmitFormalReport.lean`. `EmitTestVectors.lean`
+declares the output paths. The report omits `generatedAt` and `repoCommit`.
+A Vitest test checks its schema. `formal-audit.json` records theorem
+statement hashes, byte-for-byte vector hashes, checked `#print axioms` dependency
+summaries, the proof-hygiene scan summary, and the native-decision allowlist.
 
 The theorem dependencies are checked under Lean `v4.36.0`. The admitted core
 axioms are `propext`, `Quot.sound`, and `Classical.choice`. The audit admits
@@ -175,10 +174,10 @@ Lake default targets. From the repository root:
   freshness, audit freshness, explicit TypeScript consumers, and formatting of
   the stable outputs.
 
-Dedicated formal CI runs `pnpm formal:verify` when the Lean workspace, stable
-formal artifacts, or implementation files guarded by formal vectors change.
-The generated public repository snapshot has the same path-filtered formal
-gate, and the public snapshot release path builds Lean and runs
+Dedicated formal CI runs `pnpm formal:verify` on every push and pull request
+to `main` and `develop`, whichever files change.
+The generated public repository snapshot has the same gate on `main`,
+and the public snapshot release path builds Lean and runs
 `pnpm formal:verify` before export. Vector-consuming TypeScript tests also run
 in the core test gate; the Rust input-commitment, bitmap, and guest-model vector
 consumers run in the zkVM Rust test gate.

@@ -640,32 +640,7 @@ documentOpenApiRefinement(
   'The complete public resource has coherent canonical checks, proof authority, voter evidence, journal, tamper facts, verifier result, and fail-closed presentation policy.',
 );
 
-const unavailableVerificationResourceSchema = publicObject({
-  availability: s.literal('unavailable'),
-  finalizationId: finalizationIdSchema,
-  reason: s.enum(['finalization_not_current', 'user_vote_unavailable']),
-  message: s.string().min(1),
-});
-
-const corruptVerificationResourceSchema = publicObject({
-  availability: s.literal('corrupt'),
-  finalizationId: finalizationIdSchema,
-  reason: s.enum([
-    'invalid_artifact',
-    'incomplete_session_authority',
-    'session_identity_mismatch',
-    'voter_evidence_mismatch',
-  ]),
-  message: s.string().min(1),
-});
-
-export const verificationResourceSchema = s.union([
-  availableVerificationResourceSchema,
-  unavailableVerificationResourceSchema,
-  corruptVerificationResourceSchema,
-]);
-
-export const VerificationResourceResponseSchema = apiResponseSchema(verificationResourceSchema);
+export const VerificationResourceResponseSchema = apiResponseSchema(availableVerificationResourceSchema);
 
 export const VerificationRunResponseSchema = apiResponseSchema(
   publicObject({
@@ -694,7 +669,7 @@ export type VerificationResourceQuery = Infer<typeof VerificationResourceQuerySc
 export type VerificationObservationRequest = Infer<typeof VerificationObservationRequestSchema>;
 export type VerificationProofAuthority = Infer<typeof verificationProofAuthoritySchema>;
 export type AvailableVerificationResource = Infer<typeof availableVerificationResourceSchema>;
-export type VerificationResource = Infer<typeof verificationResourceSchema>;
+export type VerificationResource = Infer<typeof availableVerificationResourceSchema>;
 export type VerificationResourceResponse = Infer<typeof VerificationResourceResponseSchema>;
 export type VerificationRunResponse = Infer<typeof VerificationRunResponseSchema>;
 export type VerificationObservationResponse = Infer<typeof VerificationObservationResponseSchema>;

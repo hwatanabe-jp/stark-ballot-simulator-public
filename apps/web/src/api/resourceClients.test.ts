@@ -157,31 +157,21 @@ describe('web API resource clients', () => {
     });
   });
 
-  it('admits available and fail-closed verification resources at the shared 200 status', async () => {
-    const verificationData = availableVerificationData('finalization-1');
+  it('admits available verification evidence and rejects unavailable success data', async () => {
     vi.mocked(apiFetch)
-      .mockResolvedValueOnce(jsonResponse(successEnvelope(verificationData)))
+      .mockResolvedValueOnce(jsonResponse(successEnvelope(availableVerificationData('finalization-1'))))
       .mockResolvedValueOnce(
         jsonResponse(
           successEnvelope({
             availability: 'unavailable',
             finalizationId: 'finalization-1',
-            message: 'Unsupported finalized state',
             reason: 'finalization_not_current',
+            message: 'Stale',
           }),
         ),
       );
-
-    const normal = await getVerification(SESSION, 'finalization-1');
-    const failClosed = await getVerification(SESSION, 'finalization-1');
-
-    expect(normal.availability).toBe('available');
-    expect(failClosed).toEqual({
-      availability: 'unavailable',
-      finalizationId: 'finalization-1',
-      message: 'Unsupported finalized state',
-      reason: 'finalization_not_current',
-    });
+    expect((await getVerification(SESSION, 'finalization-1')).availability).toBe('available');
+    expect((await getVerification(SESSION, 'finalization-1')).availability).toBe('corrupt');
   });
 
   it('maps an unknown verification response to corrupt input that cannot render Verified', async () => {
@@ -205,7 +195,7 @@ describe('web API resource clients', () => {
     expect(resource).toMatchObject({
       availability: 'corrupt',
       finalizationId: 'finalization-1',
-      reason: 'invalid_artifact',
+      responseStatus: 200,
     });
     expect(policy.fullyVerifiedLabelEligible).toBe(false);
     expect(resolveEligibleRenderedVerificationStatus(policy)).not.toBe('verified');

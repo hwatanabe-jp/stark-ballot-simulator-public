@@ -1,6 +1,6 @@
 # Lean による形式化
 
-Lean 4 では、判定規則や入力コミットメントなどのモデルを対象に性質を証明します。例えば判定規則のモデルでは、完全成功と判定した場合に必須チェックがすべて成功していることを、個別のテストケースによらず示します。
+Lean 4 では、判定規則や入力コミットメントなどのモデルを対象に性質を証明します。たとえば、判定規則のモデルでは、完全成功と判定した場合に必須チェックがすべて成功していることを、個別のテストケースによらず示します。
 
 生成テストケースを持つモデルは、そのケースを使い、実際に動く TypeScript や Rust との対応も確認します。
 
@@ -15,9 +15,9 @@ invalidPresentedSlots = seenIndicesCount - validVotes
 excludedSlots = missingSlots + invalidPresentedSlots
 ```
 
-この関係から、`excludedSlots = 0` なら、未提示の位置も、提示されたのに採用されなかった位置もなく、`validVotes = seenIndicesCount = treeSize` と示せます。B の一票を入力から抜いた S1 なら `missingSlots` が増えるので、この条件を満たせません。
+この関係から、`excludedSlots = 0` なら、すべての位置が提示されて採用されており、`validVotes = seenIndicesCount = treeSize` と示せます。ユーザー票を入力から抜いた S1 では、`missingSlots` が増えて `excludedSlots` が正になります。
 
-ゲストのモデルは票を一件ずつ処理します。範囲外・重複インデックスを拒否し、初めて現れた位置を提示済みにした後、選択肢、コミットメント、包含証明を調べ、採用した票を加算します。この処理順序の下で、見た位置が重複せず範囲内にあり、採用数が提示位置数を超えないことを証明します。
+ゲストのモデルは票を一件ずつ処理します。範囲外・重複インデックスを拒否し、初めて現れた位置を提示済みにした後、選択肢と、入力として与えられたコミットメントと包含の検査結果（真偽値）を調べ、採用した票を加算します。コミットメントの計算と包含証明の検証そのものは、Rust のゲストが行います。この処理順序の下で、見た位置が重複せず範囲内にあり、採用数が提示位置数を超えないことを証明します。
 
 ## 証明している性質
 
@@ -41,14 +41,14 @@ excludedSlots = missingSlots + invalidPresentedSlots
 
 ## 生成テストケースによる実装との照合
 
-下表の六つの契約では、Lean から入力と期待結果の組を生成し、同じ入力を TypeScript・Rust に与えて照合します。モデルで証明した規則と実装した規則が異なる場合は、モデルの証明だけでは実装のバグを防げないためです。
+下表の六つの契約では、Lean から入力と期待結果の組を生成し、同じ入力を実装に与えて照合します。照合先は契約ごとに決まっており、TypeScript と Rust の両方で振る舞いを比べるのは、入力コミットメントとビットマップです。この照合は、生成したケースの範囲で、モデルの規則と実装の規則の食い違いを検出します。
 
 ```mermaid
 flowchart TB
   M["生成ケースを持つ Lean のモデル"] --> P["性質の証明"]
   M --> V["入力と期待結果を生成"]
-  V --> T["TypeScript と照合"]
-  V --> R["Rust と照合"]
+  V --> T["TypeScript と照合<br/>判定・表示・チェック定義・入力コミットメント・ビットマップ"]
+  V --> R["Rust と照合<br/>入力コミットメント・ビットマップ・ゲスト"]
 ```
 
 生成するファイルは次の六つです。保存先は `docs/formal/generated-vectors/` です。
@@ -62,13 +62,13 @@ flowchart TB
 | `bitmap-cases.json`               | TypeScript と Rust の個別葉・nonce・ルート・証明パス |
 | `guest-model-cases.json`          | 本番ゲストと処理を共有する Rust の検査経路           |
 
-生成元は `formal/Scripts/EmitTestVectors.lean` です。各ファイルの種類、フィールド、モデル上限と実装定数の一致、内容の SHA-256 を消費側で調べ、古い値や別種のデータを受け入れないようにしています。内容のハッシュは、自身のハッシュ欄を除き、キー順を再帰的に揃えた空白なし JSON から計算します。
+生成元は `formal/Scripts/EmitTestVectors.lean` です。各ファイルの種類、フィールド、モデル上限と実装定数の一致、内容の SHA-256 を消費側で調べ、壊れたデータや別種のデータを拒否します。保存したファイルが現在の Lean モデルの出力と一致することは、`pnpm formal:verify` が再生成して比較します。内容のハッシュは、自身のハッシュ欄を除き、キー順を再帰的に揃えた空白なし JSON から計算します。
 
-個票モデルから、両種類のnonce、葉ハッシュ前のバイト列、葉ハッシュ、ルート、証明パスを具体的に生成します。64票のケースは64葉・兄弟ハッシュ6個です。空のビットマップには個票用のルートや証明を定義しません。ゲストも `treeSize > 0` を要求します。
+個票モデルから、両種類のnonce、葉ハッシュ前のバイト列、葉ハッシュ、ルート、証明パスを具体的に生成します。64票のケースは64葉・兄弟ハッシュ6個です。個票用のルートと証明は、1票以上のビットマップに対して定義します。ゲストも `treeSize > 0` を要求します。
 
-自票の値とnonce導出が同じなら、他票の値を変えても自票のopeningが変わらないことも示します。ただし、この定理は兄弟ハッシュを含む応答全体の秘匿性を証明しません。HMAC-SHA256の擬似ランダム性、新鮮な秘密seed、SHA-256の衝突耐性は仮定です。SHA-256・HMACの値の計算と実装照合は、その暗号学的安全性の形式証明ではありません。
+自票の値とnonce導出が同じなら、他票の値を変えても自票のopeningが変わらないことも示します。この定理の対象は自票のopeningで、兄弟ハッシュを含む応答全体の秘匿性は対象外です。
 
-この照合の範囲は生成ケースでの実装との対応で、Rust ゲスト全体や画面描画全体の形式証明は対象外です。SHA-256、RISC Zero、コンパイラーや実行環境の正しさは、モデルの前提として扱います。
+形式証明と照合が対象にするのは、モデルの性質と、生成ケースでの実装との対応です。HMAC-SHA256の擬似ランダム性、新鮮な秘密seed、SHA-256の衝突耐性、RISC Zero、コンパイラーと実行環境の正しさは、前提として扱います。Rust ゲスト全体と画面描画全体は、形式証明の対象外です。
 
 ## 証明・生成物の監査と実行コマンド
 
@@ -81,6 +81,6 @@ flowchart TB
 | `pnpm formal:generate` | 主張・前提を出力し、テストケースを生成・整形してから監査記録を更新                                      |
 | `pnpm formal:verify`   | Lean をビルドし、保存済みの報告・テストケース・監査記録の最新性、TypeScript での照合、JSON の整形を確認 |
 
-Rust の生成ケース照合は Rust テストのワークフローで実行します。公開ソースを作る前にも Lean をビルドして `pnpm formal:verify` を実行するため、生成物が古い状態や照合に失敗する状態では公開処理を進められません。
+Rust の生成ケース照合は Rust テストのワークフローで実行します。公開ソースを作る前にも、Lean をビルドして `pnpm formal:verify` を実行します。生成物が古い場合や照合に失敗した場合は、公開処理が止まります。
 
 <!-- source: formal/StarkBallotFormal/*.lean, formal/Scripts/EmitFormalReport.lean, formal/Scripts/EmitTestVectors.lean, formal/README.md, docs/formal/README.md, docs/formal/formal-report.json, docs/formal/formal-audit.json, docs/formal/generated-vectors/, packages/zkvm-contract/src/zkvm/formal-vectors.ts, zkvm/contract-core/src/formal_vector_test_support.rs, zkvm/methods/guest/src/tally.rs, scripts/formal/audit-formal.ts, package.json -->

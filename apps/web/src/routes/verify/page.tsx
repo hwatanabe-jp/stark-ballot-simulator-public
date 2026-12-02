@@ -9,7 +9,7 @@ import { UnifiedVerificationCard } from '@stark-ballot/web/components/verificati
 import { InlineAlert } from '@stark-ballot/web/components/ui/InlineAlert';
 import { Button } from '@stark-ballot/web/components/ui/Button';
 import { readPublicRuntimeEnv } from '@stark-ballot/runtime-config/env/public-runtime-config';
-import { resolveConfiguredSthSources } from '@stark-ballot/web/verification/sthSources';
+import { resolveConfiguredSthSources, usesOnlySessionSthSources } from '@stark-ballot/web/api/sthSources';
 import type { VerificationPayload } from './lib/verification-data';
 import { VerificationSessionBoundary } from './hooks/useVerificationSession';
 import { useVerificationController } from './hooks/useVerificationController';
@@ -118,7 +118,8 @@ function VerificationView(): React.ReactElement {
     directAccessBlocked,
   } = useVerificationController(t);
 
-  const sthSourcesConfigured = useMemo(() => resolveConfiguredSthSources(readPublicRuntimeEnv).length > 0, []);
+  const sthSources = useMemo(() => resolveConfiguredSthSources(readPublicRuntimeEnv), []);
+  const sthSourcesConfigured = sthSources.length > 0;
 
   const { showResults, summary, starkGateStatus } = useMemo(
     () =>
@@ -138,6 +139,17 @@ function VerificationView(): React.ReactElement {
         knowledgeItems={knowledgeItems}
         knowledgeFilterKeys={verificationStarted ? VERIFY_MY_KNOWLEDGE_KEYS : []}
         summary={summary}
+        localNotes={{
+          ...(data?.castRecordComparison === 'mismatch' && {
+            recorded_consistency_proof: 'pages.verify.stepsCard.notes.castRecordMismatch',
+          }),
+          ...(data?.castRecordComparison === 'missing_saved_record' && {
+            recorded_consistency_proof: 'pages.verify.stepsCard.notes.castRecordMissing',
+          }),
+          ...(usesOnlySessionSthSources(sthSources) && {
+            recorded_sth_third_party: 'pages.verify.stepsCard.notes.sessionTreeHead',
+          }),
+        }}
         {...omitUndefinedProperties({ verificationChecks })}
         starkGateStatus={starkGateStatus}
         visibleStepCount={visibleStepCount}

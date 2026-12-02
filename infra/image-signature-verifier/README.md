@@ -13,9 +13,9 @@ of the runtime verifier ZIP. It publishes the package in versioned S3 and binds
 the version, checksum, asset manifest and trust root to the Terraform plan.
 A failed signature check stops Plan.
 
-`asset-files.mjs` owns shared file shapes, paths, inventory and integrity checks
-for the installer, packager and runtime. Each caller retains its own size,
-permission and diagnostic policies.
+The installer defines file records and checks archive entries. The packager and
+runtime use `asset-files.mjs` for file and inventory checks, with their own
+size, mode and diagnostic policies.
 
 `verifier.mjs` implements the shared core and bounded result admission; `verify-image.mjs` is its native
 CodeBuild CLI boundary. `infra/lambdas/image-signature-verifier/index.mjs`

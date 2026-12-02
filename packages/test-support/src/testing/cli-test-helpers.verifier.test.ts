@@ -1,14 +1,20 @@
-import { beforeEach, afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { ZipFile } from 'yazl';
+import { writeZipArchive } from '@stark-ballot/node-adapters/zip';
+import { createTestJournal } from './test-helpers';
+import { beforeEach, afterEach, beforeAll, afterAll, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 vi.mock('@stark-ballot/node-adapters/verifier-service-client', () => ({
-  invokeVerifierService: vi.fn(),
+  verifyBundleJournal: vi.fn(),
 }));
 
 vi.mock('@stark-ballot/verification/image-id', () => ({
   resolveExpectedImageId: vi.fn().mockResolvedValue('0xresolved-image-id'),
 }));
 
-import { invokeVerifierService } from '@stark-ballot/node-adapters/verifier-service-client';
+import { verifyBundleJournal } from '@stark-ballot/node-adapters/verifier-service-client';
 import { resolveExpectedImageId } from '@stark-ballot/verification/image-id';
 import { CLITestHelpers } from './cli-test-helpers';
 
@@ -81,7 +87,7 @@ describe('CLITestHelpers.verifySTARK', () => {
       });
 
       expect(result).toBe(true);
-      expect(invokeVerifierService).not.toHaveBeenCalled();
+      expect(verifyBundleJournal).not.toHaveBeenCalled();
     });
 
     it('returns false when verificationStatus is failed', async () => {
@@ -91,7 +97,7 @@ describe('CLITestHelpers.verifySTARK', () => {
       });
 
       expect(result).toBe(false);
-      expect(invokeVerifierService).not.toHaveBeenCalled();
+      expect(verifyBundleJournal).not.toHaveBeenCalled();
     });
 
     it('returns false when verificationStatus is dev_mode without allowance', async () => {
@@ -101,7 +107,7 @@ describe('CLITestHelpers.verifySTARK', () => {
       });
 
       expect(result).toBe(false);
-      expect(invokeVerifierService).not.toHaveBeenCalled();
+      expect(verifyBundleJournal).not.toHaveBeenCalled();
       expectSingleConsoleCall(consoleWarnSpy, '[STARK Verifier] Dev mode receipt detected by verifier-service');
     });
 
@@ -112,7 +118,7 @@ describe('CLITestHelpers.verifySTARK', () => {
       });
 
       expect(result).toBe(true);
-      expect(invokeVerifierService).not.toHaveBeenCalled();
+      expect(verifyBundleJournal).not.toHaveBeenCalled();
       expectSingleConsoleCall(
         consoleWarnSpy,
         '[STARK Verifier] Dev mode receipt detected by verifier-service (accepted)',
@@ -123,13 +129,26 @@ describe('CLITestHelpers.verifySTARK', () => {
       const result = await helpers.verifySTARK(modernReceipt, { proofProfile: MOCK_PROOF_PROFILE });
 
       expect(result).toBe(true);
-      expect(invokeVerifierService).not.toHaveBeenCalled();
+      expect(verifyBundleJournal).not.toHaveBeenCalled();
     });
   });
 
   describe('verifier-service integration', () => {
+    const journal = createTestJournal();
+    let directory: string;
+    let bundlePath: string;
+    beforeAll(async () => {
+      directory = await fs.mkdtemp(path.join(os.tmpdir(), 'cli-verifier-'));
+      bundlePath = path.join(directory, 'bundle.zip');
+      const zip = new ZipFile();
+      zip.addBuffer(Buffer.from(JSON.stringify(journal)), 'journal.json');
+      await writeZipArchive(zip, bundlePath);
+    });
+    afterAll(async () => {
+      await fs.rm(directory, { recursive: true, force: true });
+    });
     it('invokes the verifier with the mapped ImageID', async () => {
-      vi.mocked(invokeVerifierService).mockResolvedValue({
+      vi.mocked(verifyBundleJournal).mockResolvedValue({
         status: 'success',
         bundlePath: '/tmp/bundle.zip',
         reportPath: '/tmp/report.json',
@@ -146,18 +165,18 @@ describe('CLITestHelpers.verifySTARK', () => {
 
       const result = await helpers.verifySTARK('receipt', {
         proofProfile: PRODUCTION_PROOF_PROFILE,
-        verificationBundlePath: '/tmp/bundle.zip',
+        verificationBundlePath: bundlePath,
       });
 
       expect(result).toBe(true);
       expect(resolveExpectedImageId).toHaveBeenCalledTimes(1);
-      expect(invokeVerifierService).toHaveBeenCalledWith(
-        expect.objectContaining({ expectedImageId: '0xresolved-image-id' }),
+      expect(verifyBundleJournal).toHaveBeenCalledWith(
+        expect.objectContaining({ expectedJournal: journal, expectedImageId: '0xresolved-image-id' }),
       );
     });
 
     it('returns false when verifier-service reports failure', async () => {
-      vi.mocked(invokeVerifierService).mockResolvedValue({
+      vi.mocked(verifyBundleJournal).mockResolvedValue({
         status: 'failed',
         bundlePath: '/tmp/bundle.zip',
         reportPath: '/tmp/report.json',
@@ -175,7 +194,7 @@ describe('CLITestHelpers.verifySTARK', () => {
 
       const result = await helpers.verifySTARK('receipt', {
         proofProfile: PRODUCTION_PROOF_PROFILE,
-        verificationBundlePath: '/tmp/bundle.zip',
+        verificationBundlePath: bundlePath,
       });
 
       expect(result).toBe(false);
@@ -183,7 +202,7 @@ describe('CLITestHelpers.verifySTARK', () => {
     });
 
     it('treats dev mode status as failure for a production proof profile', async () => {
-      vi.mocked(invokeVerifierService).mockResolvedValue({
+      vi.mocked(verifyBundleJournal).mockResolvedValue({
         status: 'dev_mode',
         bundlePath: '/tmp/bundle.zip',
         reportPath: '/tmp/report.json',
@@ -200,7 +219,7 @@ describe('CLITestHelpers.verifySTARK', () => {
 
       const result = await helpers.verifySTARK('receipt', {
         proofProfile: PRODUCTION_PROOF_PROFILE,
-        verificationBundlePath: '/tmp/bundle.zip',
+        verificationBundlePath: bundlePath,
       });
 
       expect(result).toBe(false);
@@ -208,7 +227,7 @@ describe('CLITestHelpers.verifySTARK', () => {
     });
 
     it('accepts dev mode status for a development proof profile', async () => {
-      vi.mocked(invokeVerifierService).mockResolvedValue({
+      vi.mocked(verifyBundleJournal).mockResolvedValue({
         status: 'dev_mode',
         bundlePath: '/tmp/bundle.zip',
         reportPath: '/tmp/report.json',
@@ -225,7 +244,7 @@ describe('CLITestHelpers.verifySTARK', () => {
 
       const result = await helpers.verifySTARK('receipt', {
         proofProfile: DEVELOPMENT_PROOF_PROFILE,
-        verificationBundlePath: '/tmp/bundle.zip',
+        verificationBundlePath: bundlePath,
       });
 
       expect(result).toBe(true);
@@ -233,11 +252,11 @@ describe('CLITestHelpers.verifySTARK', () => {
     });
 
     it('handles verifier-service invocation errors gracefully', async () => {
-      vi.mocked(invokeVerifierService).mockRejectedValue(new Error('verifier-service binary not found'));
+      vi.mocked(verifyBundleJournal).mockRejectedValue(new Error('verifier-service binary not found'));
 
       const result = await helpers.verifySTARK('receipt', {
         proofProfile: PRODUCTION_PROOF_PROFILE,
-        verificationBundlePath: '/tmp/bundle.zip',
+        verificationBundlePath: bundlePath,
       });
 
       expect(result).toBe(false);
@@ -255,7 +274,7 @@ describe('CLITestHelpers.verifySTARK', () => {
       });
 
       expect(result).toBe(true);
-      expect(invokeVerifierService).not.toHaveBeenCalled();
+      expect(verifyBundleJournal).not.toHaveBeenCalled();
       expectSingleConsoleCall(consoleLogSpy, '[STARK Verifier] Mock receipt detected');
     });
 
@@ -266,7 +285,7 @@ describe('CLITestHelpers.verifySTARK', () => {
       });
 
       expect(result).toBe(false);
-      expect(invokeVerifierService).not.toHaveBeenCalled();
+      expect(verifyBundleJournal).not.toHaveBeenCalled();
     });
 
     it('falls back to structural checks when both bundlePath and status are absent', async () => {
@@ -275,7 +294,7 @@ describe('CLITestHelpers.verifySTARK', () => {
       });
 
       expect(result).toBe(true);
-      expect(invokeVerifierService).not.toHaveBeenCalled();
+      expect(verifyBundleJournal).not.toHaveBeenCalled();
     });
   });
 

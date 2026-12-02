@@ -8,17 +8,17 @@
       "logId": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "bulletinRoot": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
       "imageId": "0x4444444444444444444444444444444444444444444444444444444444444444",
-      "verifiedTally": [13, 11, 13, 10, 13],
-      "missingSlots": 4,
+      "verifiedTally": [13, 11, 14, 11, 14],
+      "missingSlots": 1,
       "invalidPresentedSlots": 0,
       "rejectedRecords": 0,
       "totalExpected": 64,
       "treeSize": 64,
-      "excludedSlots": 4,
+      "excludedSlots": 1,
       "sthDigest": "0x1111111111111111111111111111111111111111111111111111111111111111",
       "includedBitmapRoot": "0x2222222222222222222222222222222222222222222222222222222222222222",
       "inputCommitment": "0x3333333333333333333333333333333333333333333333333333333333333333",
-      "seenIndicesCount": 60,
+      "seenIndicesCount": 63,
       "seenBitmapRoot": "0x2222222222222222222222222222222222222222222222222222222222222222"
     },
     "presentation": {
@@ -26,17 +26,17 @@
         "counts": {
           "A": 13,
           "B": 11,
-          "C": 13,
-          "D": 10,
-          "E": 13
+          "C": 14,
+          "D": 11,
+          "E": 14
         },
-        "totalVotes": 60,
-        "tamperedCount": 4
+        "totalVotes": 63,
+        "tamperedCount": 1
       },
       "scenarioId": "S5",
       "tamperDetected": true,
       "tamperSummary": {
-        "ignoredVotes": 4,
+        "ignoredVotes": 1,
         "recountedVotes": 0,
         "userRecountedTo": null,
         "affectedBotIds": []

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CLITestHelpers } from '@stark-ballot/test-support/testing/cli-test-helpers';
-import { buildCliVerificationPresentationFixture } from '@stark-ballot/test-support/testing/cli-verification-fixtures';
+import {
+  buildCliVerificationPresentationFixture,
+  cliCastRecord,
+  cliVoteReceipt,
+} from '@stark-ballot/test-support/testing/cli-verification-fixtures';
 import { createTestJournal } from '@stark-ballot/test-support/testing/test-helpers';
 import type { CLITestConfig } from './cli-e2e-voting-flow';
 
@@ -31,8 +35,7 @@ describe('CLIVotingTest - Merkle enforcement', () => {
     const helpers: CLITestHelpers = {
       createSession: vi.fn().mockResolvedValue('session-123'),
       submitVote: vi.fn().mockResolvedValue({
-        leafIndex: 0,
-        merklePath: ['0xabc'],
+        ...cliCastRecord,
         commitment: '0xcommit',
         choice: 'A',
         random: '0xrand',
@@ -40,6 +43,7 @@ describe('CLIVotingTest - Merkle enforcement', () => {
       generateBotVotes: vi.fn().mockResolvedValue(undefined),
       finalizeWithScenarios: vi.fn().mockResolvedValue({
         data: {
+          voteReceipt: cliVoteReceipt,
           tally: {
             counts: { A: 64, B: 0, C: 0, D: 0, E: 0 },
             merkleRoot: '0xroot',
@@ -59,6 +63,7 @@ describe('CLIVotingTest - Merkle enforcement', () => {
           verificationStatus: 'success',
           ...buildCliVerificationPresentationFixture({
             steps: [
+              { id: 'recorded_as_cast', status: 'success' },
               { id: 'counted_as_recorded', status: 'success' },
               { id: 'stark_verification', status: 'success' },
             ],

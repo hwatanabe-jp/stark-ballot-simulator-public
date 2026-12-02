@@ -4,8 +4,7 @@ Repository policy tools consume the native TypeScript ESTree produced by
 `oxc-parser`. `source.ts` owns parsing, source spans, parent links, and traversal;
 invalid syntax fails closed. Traversal visits a shorthand name once even when
 ESTree exposes the same source span as both a key and a value.
-Syntax-only consumers share that parser admission without indexing parent links
-and source positions across the entire tree.
+Import extraction uses `parseSyntax`, which skips parent links and the line index.
 
 `imports.ts` extracts static import, export, loader, and JSDoc type references.
 JSDoc type expressions are parsed as TypeScript return types so predicates are
@@ -34,5 +33,5 @@ repository helpers. The web translation test uses Oxc directly within its own
 workspace boundary.
 
 Run `pnpm exec vitest run scripts/source-analysis` for parser and compiler
-boundary tests. Policy consumers retain their own adjacent regression tests;
-run `pnpm type-system:verify` and `pnpm test:run` for the complete gates.
+boundary tests. The type-risk inventory is tested in `scripts/security/repository-policy.test.ts`.
+Run `pnpm type-system:verify` for type checks and `pnpm test:run` for the Vitest suite.

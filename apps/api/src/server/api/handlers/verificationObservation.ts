@@ -1,6 +1,7 @@
 import type { VerificationResult } from '@stark-ballot/verification/shared/types';
 import type { FinalizationResultAuthority } from '@stark-ballot/application/finalize/finalization-types';
 import { createHash } from 'node:crypto';
+import { StandardErrorResponseSchema } from '@stark-ballot/api-contract/schemas/errors';
 import { ErrorCode } from '@stark-ballot/api-contract/errors/apiErrors';
 import {
   VerificationResourceResponseSchema,
@@ -78,6 +79,14 @@ function admitObservationVerificationResult(
   return result;
 }
 
+function unavailableAuthorityResponse(): RouteBoundResponse<typeof recordVerificationObservationRoute> {
+  return respondWithRouteError(recordVerificationObservationRoute, {
+    code: ErrorCode.INTERNAL_ERROR,
+    status: 500,
+    details: { details: 'Server verification authority was unavailable' },
+  });
+}
+
 async function resolveObservationChecks(
   input: ObservationArguments['input'],
   context: SessionFinalizationAdmittedContext,
@@ -100,18 +109,16 @@ async function resolveObservationChecks(
     context,
   });
   if (!verifyResponse.ok) {
+    if (verifyResponse.status === 500) {
+      const failure = StandardErrorResponseSchema.safeParse(await verifyResponse.clone().json());
+      if (failure.success && failure.data.error.code === ErrorCode.INVALID_FINALIZATION_ARTIFACT) {
+        return { response: unavailableAuthorityResponse() };
+      }
+    }
     return { response: admitRouteErrorResponse(recordVerificationObservationRoute, verifyResponse) };
   }
   const verifyPayload = VerificationResourceResponseSchema.safeParse(await verifyResponse.json());
-  if (!verifyPayload.success || verifyPayload.data.data.availability !== 'available') {
-    return {
-      response: respondWithRouteError(recordVerificationObservationRoute, {
-        code: ErrorCode.INTERNAL_ERROR,
-        status: 500,
-        details: { details: 'Server verification authority was unavailable' },
-      }),
-    };
-  }
+  if (!verifyPayload.success) return { response: unavailableAuthorityResponse() };
   const verifyData = verifyPayload.data.data;
   if (verifyData.finalizationId !== finalizationId) {
     return {

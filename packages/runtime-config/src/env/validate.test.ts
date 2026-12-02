@@ -773,7 +773,7 @@ describe('validateEnv', () => {
     vi.stubEnv('NODE_ENV', 'development');
     configureDynamoRuntimeEnv();
     process.env['VOTE_SECRET_ENCRYPTION_KEY_REF'] =
-      'arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:/stark-ballot-simulator/stark-dev/develop/app/config/vote-secret-encryption-key-a1B2c3';
+      `arn:aws:ssm:${TARGET_REGION}:${TARGET_ACCOUNT_ID}:parameter/stark-ballot-simulator/stark-dev/develop/app/config/vote-secret-encryption-key`;
 
     expect(() => validateEnv()).toThrow(EXPECTED_VOTE_SECRET_REFERENCE_MESSAGE);
   });
@@ -790,7 +790,7 @@ describe('validateEnv', () => {
     vi.stubEnv('NODE_ENV', 'development');
     configureDynamoRuntimeEnv();
     process.env['VOTE_SECRET_ENCRYPTION_KEY_REF'] =
-      'arn:aws:secretsmanager:ap-northeast-1:999999999999:secret:stark-ballot/vote-secret';
+      `arn:aws:ssm:${TARGET_REGION}:${'9'.repeat(12)}:parameter/stark-ballot/vote-secret`;
 
     expect(() => validateEnv()).toThrow('VOTE_SECRET_ENCRYPTION_KEY_REF account must match AWS_ACCOUNT_ID');
   });
@@ -871,7 +871,7 @@ describe('validateEnv', () => {
 
   it.each([
     '/stark-ballot-simulator/stark-dev/develop/app/secrets/session-capability-secret',
-    'arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:/stark-ballot-simulator/stark-dev/develop/app/secrets/session-capability-secret-a1B2c3',
+    `arn:aws:ssm:${TARGET_REGION}:${TARGET_ACCOUNT_ID}:parameter/stark-ballot-simulator/stark-dev/develop/app/secrets/session-capability-secret`,
   ])('rejects SESSION_CAPABILITY_SECRET when a raw secret field contains a reference: %s', (secretReference) => {
     vi.stubEnv('NODE_ENV', 'development');
     configureDynamoRuntimeEnv();

@@ -1,9 +1,9 @@
 {
   "comparatorType": "public-contract-drift-classification",
-  "baselineContractHash": "2eef14747d92953e0852cd4105c03144f091fef58a11211b7bb8b2c800805ff9",
-  "baselineSourceSha": "5ff8c657128f",
+  "baselineContractHash": "03aca52fcad6bbdf15c4dbc56506c9ed20aaa6b29e8c6d56ee1a1b58fae38221",
+  "baselineSourceSha": "8233898996c9",
   "currentContractHash": "aec8a14c65deed6b4e4af4f30c7f0dea3d6b247f6c0232c78d3ea73758779c13",
-  "reason": "The Hono baseline includes the canonical election configuration hash served by the successful finalization fixture. Gateway transport and its review inputs retain their reviewed values.",
+  "reason": "The Hono baseline includes the reviewed proof comment fingerprints. The Gateway transport, deployment inputs and validation probe match their reviewed hash.",
   "allowedDriftPaths": [
     "gateway.bodyAdmission",
     "gateway.errorOrder",

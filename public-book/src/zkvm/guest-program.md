@@ -34,7 +34,7 @@ flowchart TB
 
 1、2 を通過した時点で、そのスロットを `seenBitmap` に記録します。3〜6 で失敗しても「提示された」という事実は残ります。6 まで通過すれば `includedBitmap` も立て、対応する候補へ 1 票を加えます。
 
-重複の検査は先着順です。先のレコードが検証に失敗しても、その位置を後続レコードでやり直すことはできません。コミットメントも、照合と重複検査を通過して登録された後は、包含検査に失敗しても予約されたままです。
+重複の検査は先着順です。範囲内の位置は、先のレコードが後の検査で失敗した場合も使用済みとして扱い、同じ位置の後続レコードは重複として却下します。コミットメントも、照合と重複検査を通過して登録された後は、包含検査に失敗しても予約されたままです。
 
 コミットメントの計算は[投票コミットメントの式](../protocol/commitment.md#コミットメントの正準フォーマット)、包含検査は [CT Merkle の規則](../protocol/ct-merkle.md)を使います。
 
@@ -57,7 +57,7 @@ seenIndicesCount = validVotes + invalidPresentedSlots
 excludedSlots = missingSlots + invalidPresentedSlots
 ```
 
-`excludedSlots > 0` なら、少なくとも一つの掲示板スロットを数えられていません。`rejectedRecords` は、それとは別に、重複や範囲外を含む却下レコードの総数です。最後の例のように除外が 0 でも却下が 1 になり得ますが、アプリが Verified として受け入れるには却下も 0 であることを要求します。
+`excludedSlots > 0` は、計上されなかった掲示板スロットが一つ以上あることを示します。`rejectedRecords` は、重複や範囲外を含む却下レコードの総数です。最後の例のように、除外が 0 で却下が 1 になる場合があります。アプリは、Verified の条件として却下も 0 であることを要求します。
 
 入力レコードと得票数には、さらに次の関係が成立します。
 
@@ -68,11 +68,11 @@ rejectedRecords = invalidVotes
 rejectedRecords >= invalidPresentedSlots
 ```
 
-`totalVotes` はゲストへ提示したレコード数で、掲示板のスロット数ではありません。`totalExpected` は選挙設定が要求する票数です。ゲストはこれを入力から出力へ引き継ぎ、`treeSize` との一致は検証側が確認します。
+`totalVotes` はゲストへ提示したレコード数です（掲示板のスロット数は `treeSize`）。`totalExpected` は選挙設定が要求する票数です。ゲストはこれを入力から出力へ引き継ぎ、`treeSize` との一致は検証側が確認します。
 
 ## ジャーナル出力
 
-ジャーナルは、上の計算を検証者へ伝える公開出力です。下表は公開 JSON の名前と論理的な値を定義します。
+ジャーナルは、上の計算を検証者へ伝える公開出力です。下表の 19 フィールドが、レシートに結び付くゲストの出力です。名前は公開 JSON のものです。配布用の `journal.json` には、ホストが添える `imageId` が加わる場合があります（非同期の生成では必須）。
 
 | フィールド            | 型        | 説明                                                                                                            |
 | --------------------- | --------- | --------------------------------------------------------------------------------------------------------------- |
@@ -98,39 +98,41 @@ rejectedRecords >= invalidPresentedSlots
 
 ### ジャーナルの信頼モデル
 
-期待する Image ID で本番用レシートの検証が成功したとき、そのレシート内のジャーナルを、指定ゲストが出した結果として受け入れられます。得票数や不足数はゲストの計算結果ですが、選挙 ID、設定ハッシュ、掲示板ルート、期待票数は入力から引き継いだ値です。これらが対象の選挙・掲示板に一致することは、公開入力や投票時の記録との照合で確かめます。
+期待する Image ID で本番用レシートの検証が成功したとき、そのレシート内のジャーナルを、指定ゲストが出した結果として受け入れられます。得票数や不足数はゲストの計算結果です。選挙 ID、設定ハッシュ、掲示板ルート、期待票数は入力から引き継いだ値で、対象の選挙・掲示板との一致は、公開入力や投票時の記録との照合で確かめます。
 
-`inputCommitment` は[決められた公開フィールド](../protocol/input-commitment.md#フィールド一覧)だけを束縛します。`sthDigest` はゲストに渡された締切状態のハッシュであり、外部の記録源が同じ状態を観測したことを、それだけで示すものではありません。
+アプリのチェックが使うジャーナルは、集計結果として保存した値です。実証明では、集計時にホストがレシートからデコードした値を保存します。検証サービスの `verify` は、期待する Image ID でレシートを検証し、同じレシートから取り出したジャーナルを、この保存済みの値と比較します。比較するのはゲストが出力する 19 項目すべてで、一つでも違えば検証は失敗です。ローカル監査も同じ処理を使います（次の節）。
+
+`inputCommitment` が束縛するのは、[決められた公開フィールド](../protocol/input-commitment.md#フィールド一覧)です。`sthDigest` はゲストに渡された締切状態のハッシュです。別の記録源の値との一致は、[STH の照合](../protocol/sth-digest.md)で調べます。
 
 ### レシート内部と JSON の表現
 
-Rust の `VerificationOutput` は `election_id: [u8; 16]` などのフィールドを持ち、`env::commit(&output)` が RISC Zero serde で直列化します。receipt 内部はこの形式でデコードし、公開 JSON の表現と区別します。固定オフセットや手書きの packed layout での読み取りは行いません。
+Rust の `VerificationOutput` は `election_id: [u8; 16]` などのフィールドを持ち、`env::commit(&output)` が RISC Zero serde で直列化します。receipt 内部の値は、この形式のデコードで読み取り、公開 JSON の表現とは別に扱います。
 
 ホストは `receipt.journal.bytes` を Rust の `VerificationOutput` としてデコードし、UUID とハッシュをバイト配列のまま camelCase の `*-output.json` へ書き出します。ホストが添える `imageId` は照合用のメタデータです。配布用の `journal.json` には、公開フィールドを選び、UUID とハッシュを文字列へ変換して収録します。
 
-独立監査では、[検証サービスの `decode-journal`](verifier-service.md#検証済みジャーナルの取得) で期待 Image ID に対してレシートを検証し、その同じレシートからジャーナルを読み取ります。UUID とハッシュの表現をそろえて `journal.json` と照合することで、配布された値が検証済みのゲスト出力に対応することを確かめます。
+独立監査では、検証サービスの `verify` に配布された `journal.json` を渡します。`verify` は期待 Image ID に対してレシートを検証し、その同じレシートから読み取ったジャーナルと値を比較します（[ジャーナルの比較](verifier-service.md#ジャーナルの比較)）。一致すれば、配布された値は検証済みのゲスト出力に対応します。レシート内の値そのものを確認するには、[`decode-journal`](verifier-service.md#検証済みジャーナルの取得) を使います。
 
 ## ビットマップルートの計算
 
 `seenBitmap` と `includedBitmap` はそれぞれ `treeSize` 個のビットを持ち、提示された位置と計上した位置を表します。1位置を1枚の葉として、非公開seedから種類・位置別に導出したnonceとともにハッシュします。全ビットをジャーナルへ載せる代わりに、それぞれの Merkle ルートを載せます。
 
-このルートを使った証明により、自票の提示・計上状態を検証できます。位置 0 のユーザー票も、提示・計上済み、提示済み・無効、未提示のいずれかに分類します。未計上の提示スロットがなければ両ビットマップの集合は一致しますが、種類ごとに独立したnonceを使うためルートの同一性は要求しません。バイト表現と個票の証明は[ビットマップ Merkle](../protocol/bitmap-merkle.md)で定義します。
+このルートを使った証明により、自票の提示・計上状態を検証できます。位置 0 のユーザー票も、提示・計上済み、提示済み・無効、未提示のいずれかに分類します。未計上の提示スロットがなければ、両ビットマップの集合は一致します。その場合も、種類ごとに独立した nonce を使うため、二つのルートが一致することは条件にしません。バイト表現と個票の証明は[ビットマップ Merkle](../protocol/bitmap-merkle.md)で定義します。
 
 ## 入力データ構造
 
-入力の Rust フィールドは次のとおりです。opening を含む入力全体は公開 ZIP に入れません。
+入力の Rust フィールドは次のとおりです。opening を含む入力全体は非公開です（[公開範囲](../verification/public-boundary.md)）。
 
-| フィールド           | 型               | 説明                                                              |
-| -------------------- | ---------------- | ----------------------------------------------------------------- |
-| election_id          | 16 バイト        | 選挙の UUID v4 バイナリ表現                                       |
-| bulletin_root        | 32 バイト        | 掲示板 Merkle ツリーの最終ルート                                  |
-| tree_size            | u32              | 掲示板のリーフ数（= 投票スロット数）                              |
-| log_id               | 32 バイト        | 掲示板のログ識別子                                                |
-| timestamp            | u64              | 入力構築時に採用された最新 STH スナップショットの Unix 時刻ミリ秒 |
-| total_expected       | u32              | 想定される総投票数                                                |
-| election_config_hash | 32 バイト        | 選挙設定のハッシュ値                                              |
-| bitmap_seed          | 32 バイト        | 各状態葉のnonceを導出する非公開の乱数                             |
-| votes                | VoteWithProof[ ] | 投票データと Merkle パスの配列                                    |
+| フィールド           | 型               | 説明                                                         |
+| -------------------- | ---------------- | ------------------------------------------------------------ |
+| election_id          | 16 バイト        | 選挙 ID のバイナリ表現（アプリは UUID v4 を渡す）            |
+| bulletin_root        | 32 バイト        | 掲示板 Merkle ツリーの最終ルート                             |
+| tree_size            | u32              | 掲示板のリーフ数（= 投票スロット数）                         |
+| log_id               | 32 バイト        | 掲示板のログ識別子                                           |
+| timestamp            | u64              | 入力構築時に採用した掲示板スナップショットの Unix 時刻ミリ秒 |
+| total_expected       | u32              | 想定される総投票数                                           |
+| election_config_hash | 32 バイト        | 選挙設定のハッシュ値                                         |
+| bitmap_seed          | 32 バイト        | 各状態葉のnonceを導出する非公開の乱数                        |
+| votes                | VoteWithProof[ ] | 投票データと Merkle パスの配列                               |
 
 各 `VoteWithProof` は以下のフィールドを持ちます。
 
@@ -146,12 +148,12 @@ Rust の `VerificationOutput` は `election_id: [u8; 16]` などのフィール�
 
 `bulletin_root` の全ゼロ、`tree_size=0`、`timestamp=0` は拒否します。さらに、ツリーサイズ・期待票数・レコード数・各候補の得票数は最大 1,000,000、各パス長は最大 `u16::MAX`、全パスノード数は最大 1,000,000、推定構造化入力サイズは最大 64 MiB です。
 
-`votes.length > tree_size` は、それだけでは入力全体の拒否理由になりません。上限内であれば個々の重複・範囲外レコードを検査し、却下数を出力できます。
+`votes.length > tree_size` の入力も、上限内であれば受け付けます。個々の重複・範囲外レコードを検査し、却下数を出力します。
 
 ## ゲストプログラムのバージョニング
 
-現在の `methodVersion` は 15 です。これはジャーナル契約の識別に使います。実際に実行したゲストバイナリの識別は [Image ID](image-id.md)で行い、バージョン番号の一致だけで証明を受け入れません。
+現在の `methodVersion` は 15 です。これはジャーナル契約の識別に使います。実行したゲストバイナリの識別には [Image ID](image-id.md) を使います。
 
-投票の却下・スロット分割・処理量の上限は、[Lean の抽象モデル](../quality/lean-formalization.md)と Rust の共有ベクトルでも検査しています。その対応検査は、ゲストを含むシステム全体の実装証明ではありません。
+投票の却下・スロット分割・処理量の上限は、Lean の抽象モデルと Rust の共有ベクトルでも検査しています。この検査が保証する範囲は [Lean による形式化](../quality/lean-formalization.md)に示します。
 
 <!-- source: zkvm/methods/guest/src/main.rs, zkvm/methods/guest/src/tally.rs, zkvm/methods/guest/src/sth.rs, zkvm/contract-core/src/sha256.rs, zkvm/contract-core/src/inclusion_proof.rs, zkvm/contract-core/src/bitmap.rs, zkvm/contract-core/src/encoding.rs, zkvm/contract-core/src/types.rs, zkvm/contract-core/src/current-zkvm-semantic-contract.json, zkvm/host/src/artifacts.rs, zkvm/contract-core/src/work_budget.rs -->

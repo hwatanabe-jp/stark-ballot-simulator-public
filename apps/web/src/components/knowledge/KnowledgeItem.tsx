@@ -1,5 +1,6 @@
 'use client';
 
+import { t as translate, type TranslationKey } from '@stark-ballot/web/i18n';
 import { HASH_FIELDS, type KnowledgeData, type KnowledgeItem as KnowledgeItemType } from '@stark-ballot/web/knowledge';
 import { KnowledgeHash } from './KnowledgeHash';
 
@@ -39,23 +40,13 @@ const i18n = {
   },
 } as const;
 
-const scenarioLabels: Record<'ja' | 'en', Record<NonNullable<KnowledgeData['scenarioId']>, string>> = {
-  ja: {
-    S0: '改ざんしない',
-    S1: 'あなたの投票を除外する',
-    S2: 'あなたの投票に関する発表結果を改ざんする',
-    S3: '1体のボット投票を除外する',
-    S4: '1体のボットの投票に関する発表結果を改ざんする',
-    S5: 'ランダムエラー注入',
-  },
-  en: {
-    S0: 'No Tampering',
-    S1: 'Exclude Your Vote',
-    S2: 'Tamper Claimed Tally for Your Vote',
-    S3: 'Exclude a Bot Vote',
-    S4: 'Tamper Claimed Tally for a Bot Vote',
-    S5: 'Random Error Injection',
-  },
+const scenarioLabelKeys: Record<NonNullable<KnowledgeData['scenarioId']>, TranslationKey> = {
+  S0: 'scenarios.s0',
+  S1: 'scenarios.s1',
+  S2: 'scenarios.s2',
+  S3: 'scenarios.s3',
+  S4: 'scenarios.s4',
+  S5: 'scenarios.s5',
 };
 
 /**
@@ -127,7 +118,7 @@ function formatValue(item: KnowledgeItemType, lang: 'ja' | 'en' = 'ja'): React.R
   if (typeof value === 'number') return value.toLocaleString();
   if (key === 'proofBundleStatus') return formatProofBundleStatus(value, lang);
   if (key === 'botVotesStatus') return formatBotVotesStatus(value, lang);
-  if (key === 'scenarioId') return scenarioLabels[lang][value];
+  if (key === 'scenarioId') return translate(lang, scenarioLabelKeys[value]);
   if (typeof value === 'string') return formatKnowledgeString(key, value);
   return formatStructuredValue(item, lang);
 }

@@ -41,6 +41,7 @@ export type VerifierInvocationResult =
 type InvokeVerifier = (input: {
   bundlePath: string;
   expectedImageId: string;
+  expectedJournal: ProofBundleOptions['expectedJournal'];
   reportPath: string;
 }) => Promise<VerifierInvocationResult>;
 
@@ -138,6 +139,7 @@ export function createApiProofBundleService(
         const invocation = await deps.invokeVerifier({
           bundlePath: bundle.bundlePath,
           expectedImageId: options.expectedImageId,
+          expectedJournal: options.expectedJournal,
           reportPath: bundle.reportPath,
         });
 

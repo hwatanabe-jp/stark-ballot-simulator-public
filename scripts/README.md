@@ -29,15 +29,13 @@ dependencies, and exports from manifests; its reviewed runtime/test map holds
 only facts manifests cannot express. Every workspace exposes local lint,
 type-check, and test tasks; root commands remain the complete gates.
 
-TypeScript and Vitest ownership is explicit by workspace/repository scope;
-only web tests use jsdom/browser setup. Keep root Vite/Vitest config native
-ESM, with explicit `.ts` relative imports under the two scoped no-emit
-tsconfigs that permit them. Local Vite forwards browser warnings/errors and
-unhandled errors to the terminal, not routine logs.
+Scope TypeScript and Vitest by workspace or repository. Only web tests use jsdom/browser setup.
+Keep root Vite/Vitest config native ESM with explicit relative `.ts` imports.
+Local Vite forwards only browser warnings, errors and unhandled errors to the terminal.
 
-API-contract and public-export policy/transformation code stays in each task's
-`lib/` directory, with thin stable CLI/filesystem/process entrypoints. Production
-packages must not import repository-tool policy or test support.
+Keep API-contract and public-export CLIs thin. Shared policy lives in each task's `lib/`.
+Baseline route projection and schema fingerprinting live beside the baseline CLI.
+Production packages must not import repository-tool policy or test support.
 
 The [Oxfmt configuration](../oxfmt.config.ts) covers TS/TSX, JS/JSX, JSON and Markdown
 (including `AGENTS.md`) for `pnpm format` and `pnpm format:check`. It excludes the generated book,
@@ -62,15 +60,15 @@ pnpm exec vitest run scripts/formatting/format-source.test.ts
   license artifacts. [Formal checks](../docs/formal/README.md) own model and vector evidence.
 - [Source analysis](./source-analysis/README.md) owns Oxc parsing and compiler-project discovery.
 - `dev/` owns the static Hono server. `frontend/` checks the browser import boundary and built
-  artifacts. Select the build profile using the [root guide](../README.md#local-checks).
+  artifacts. Choose a [runtime profile](../README.md#runtime-profiles).
 
 ### STARK Proof Generation
 
-Install the canonical production host and verifier. The CLI uses Hono to run one
-production scenario or all six for a single choice.
+Use the [canonical build](../zkvm/README.md#canonical-x86_64-build) for the production host.
+Build the verifier, then run one or all six scenarios through Hono for one choice.
 
 ```bash
-pnpm build:zkvm
+pnpm build:verifier-service
 pnpm test:cli -- --user-choice A --real-zkvm --zkvm-mode prod --scenario S3
 pnpm test:cli -- --user-choice A --real-zkvm --zkvm-mode prod --all-scenarios
 ```
@@ -115,9 +113,8 @@ For a local CycloneDX inventory of all JavaScript workspaces including the root,
 pnpm --recursive --include-workspace-root sbom --sbom-format cyclonedx --sbom-type application --lockfile-only --out .tmp/sbom/javascript.cdx.json
 ```
 
-Generate it from the checkout under review. The ignored report covers lockfile dependencies,
-including development and optional packages. Rust crates and deployment bundle contents have
-separate inventories.
+The ignored report covers the checkout's lockfile, including development and optional dependencies.
+Rust has separate crate inventories. The Lambda manifest lists ZIPs and their digests.
 
 `pnpm ignored-builds` can report `Cannot identify as no node_modules found` when the module
 manifest omits an empty `ignoredBuilds` field. Preserve the generated manifest and CI review.
@@ -141,9 +138,8 @@ manifest omits an empty `ignoredBuilds` field. Preserve the generated manifest a
   `pnpm exec tsx scripts/api-contract/gateway-contract.ts generate` and review changes.
   The bounded draft-4 projector rejects unreviewed schema features, records Hono-only string
   constraints and omits account and integration ARN data.
-- `pnpm catalog:check` validates Backstage entities, their complete graph and API definition,
-  and restricts MkDocs to `techdocs/docs/`. The [API contract](../docs/ui/api-contract.md)
-  owns runtime admission.
+- `pnpm catalog:check` validates the Backstage graph and entities, checks the API definition path and screens its text.
+  It restricts MkDocs to `techdocs/docs/`. The [API contract](../docs/ui/api-contract.md) owns runtime admission.
 
 ### Security
 

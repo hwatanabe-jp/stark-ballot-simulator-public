@@ -206,13 +206,17 @@ my @public_documentation_prefixes = qw(
   public-book/
   scripts/api-contract/
   scripts/build/
+  scripts/catalog/
   scripts/dev/
   scripts/docs/
+  scripts/formatting/
   scripts/formal/
   scripts/frontend/
   scripts/security/
+  scripts/source-analysis/
   scripts/terraform/
   scripts/tests/
+  scripts/validation/
   tests/
   types/
   verifier-service/

@@ -11,12 +11,12 @@ vi.mock('./finalization-status-client', async () => {
 
 import { fetchCurrentFinalization } from './finalization-status-client';
 import { CLITestHelpers, getFinalizeTimeoutMs } from './cli-test-helpers';
+import { collectCliVerificationContractErrors } from './cli-voting-flow-helpers';
 import { HOST_RESPONSE_TIMEOUT_MS } from '@stark-ballot/node-adapters/zkvm/executor';
 import { createTestJournal } from './test-helpers';
 import type { FinalizationResource } from '@stark-ballot/api-contract/schemas/finalizations';
 import type {
   AvailableVerificationResource,
-  VerificationResource,
   VerificationStatus,
 } from '@stark-ballot/api-contract/schemas/verification';
 import {
@@ -26,6 +26,8 @@ import {
   type VerificationCheckId,
 } from '@stark-ballot/verification/checks';
 import { deriveVerificationPresentationPolicy } from '@stark-ballot/verification/presentation-policy';
+import { applyRecordedCastChecks } from '@stark-ballot/verification/recorded-cast-checks';
+import { VoteRequestSchema } from '@stark-ballot/api-contract/schemas/votes';
 import { CURRENT_METHOD_VERSION } from '@stark-ballot/zkvm-contract/zkvm/types';
 
 const baseUrl = 'http://localhost:3000';
@@ -418,18 +420,36 @@ describe('CLITestHelpers.finalizeWithScenarios', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it('keeps finalize payload fields while overlaying verification-specific sync fields', async () => {
-    const fetchMock = vi.fn((input: FetchInput) => {
+  it('derives a failed Recorded verdict when finalization agrees with the cast POST but the verification receipt differs', async () => {
+    let castCommitment: string;
+    const fetchMock = vi.fn((input: FetchInput, init?: RequestInit) => {
       const url = extractUrl(input);
       if (url === `${baseUrl}/api/sessions`) {
         return Promise.resolve(
           buildJsonResponse({
             data: {
               sessionId: 'session-123',
-              electionId: 'election-123',
+              electionId: '00000000-0000-4000-8000-000000000001',
               capabilityToken: 'capability-token-123',
             },
             meta: { requestId: 'request-session' },
+          }),
+        );
+      }
+
+      if (url === `${baseUrl}/api/sessions/session-123/votes`) {
+        expect(new Headers(init?.headers).get('X-Session-Capability')).toBe('capability-token-123');
+        castCommitment = VoteRequestSchema.parse(JSON.parse(String(init?.body))).commitment;
+        return Promise.resolve(
+          buildJsonResponse({
+            data: {
+              voteId: 'vote-1',
+              commitment: castCommitment,
+              bulletinIndex: 0,
+              bulletinRootAtCast: computeSingleLeafRoot(castCommitment),
+              castAtMs: 1_700_000_000_000,
+            },
+            meta: { requestId: 'request-vote' },
           }),
         );
       }
@@ -438,7 +458,7 @@ describe('CLITestHelpers.finalizeWithScenarios', () => {
         return Promise.resolve(
           buildJsonResponse({
             data: buildSucceededFinalizationResource({
-              userCommitment: hash('c'),
+              userCommitment: castCommitment,
             }),
             meta: { requestId: 'request-finalize' },
           }),
@@ -463,6 +483,7 @@ describe('CLITestHelpers.finalizeWithScenarios', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const sessionId = await helpers.createSession();
+    const saved = await helpers.submitVote(sessionId, 'A');
     const result = await helpers.finalizeWithScenarios(sessionId, 'S0');
     const tally = result.data.tally;
     if (!tally || typeof tally['bulletinRoot'] !== 'string') {
@@ -477,7 +498,7 @@ describe('CLITestHelpers.finalizeWithScenarios', () => {
       tamperedCount: 0,
     });
     expect(result.data.userVote).toMatchObject({
-      commitment: hash('c'),
+      commitment: saved.commitment,
       merklePath: [],
       leafIndex: 0,
       treeSize: 1,
@@ -506,6 +527,22 @@ describe('CLITestHelpers.finalizeWithScenarios', () => {
       methodVersion: CURRENT_METHOD_VERSION,
       electionId: '00000000-0000-4000-8000-000000000001',
     });
+    expect(saved).toMatchObject({
+      voteId: 'vote-1',
+      bulletinIndex: 0,
+      bulletinRootAtCast: computeSingleLeafRoot(saved.commitment),
+    });
+    expect(result.data.voteReceipt?.bulletinRootAtCast).toBe(computeSingleLeafRoot(hash('d')));
+    const { checks } = applyRecordedCastChecks(result.data.verificationChecks ?? [], saved, result.data.voteReceipt);
+    const verdict = deriveVerificationPresentationPolicy({ availability: 'available', checks });
+    expect(verdict.stageStatuses.recorded_as_cast).toBe('failed');
+    expect(verdict.display.renderedStatus).toBe('failed');
+    expect(
+      collectCliVerificationContractErrors(
+        { ...result.data, verificationChecks: checks },
+        { requireRequiredChecksSuccess: false },
+      ),
+    ).toContain('CLI verification required check recorded_consistency_proof was failed');
   });
 
   it('returns async metadata and refreshes verification for 202 responses', async () => {
@@ -570,25 +607,12 @@ describe('CLITestHelpers.finalizeWithScenarios', () => {
   });
 
   it.each([
-    {
-      name: 'unavailable',
-      resource: {
-        availability: 'unavailable',
-        finalizationId: 'finalization-1',
-        reason: 'finalization_not_current',
-        message: 'Finalization is not current',
-      } satisfies VerificationResource,
-      expectedError: /verification result is unavailable/i,
-    },
+    { name: 'not current', code: 'VERIFICATION_NOT_FOUND', status: 404, expectedError: /404.*VERIFICATION_NOT_FOUND/ },
     {
       name: 'corrupt',
-      resource: {
-        availability: 'corrupt',
-        finalizationId: 'finalization-1',
-        reason: 'invalid_artifact',
-        message: 'Invalid finalization artifact',
-      } satisfies VerificationResource,
-      expectedError: /verification result is corrupt/i,
+      code: 'INVALID_FINALIZATION_ARTIFACT',
+      status: 500,
+      expectedError: /500.*INVALID_FINALIZATION_ARTIFACT/,
     },
     {
       name: 'malformed',
@@ -606,7 +630,7 @@ describe('CLITestHelpers.finalizeWithScenarios', () => {
       }),
       expectedError: /verification finalization identity mismatch/i,
     },
-  ])('rejects a $name verification resource', async ({ resource, expectedError }) => {
+  ])('rejects a $name verification resource', async (testCase) => {
     const fetchMock = vi.fn((input: FetchInput) => {
       const url = extractUrl(input);
       if (url === `${baseUrl}/api/sessions`) {
@@ -631,10 +655,15 @@ describe('CLITestHelpers.finalizeWithScenarios', () => {
       }
       if (url === verificationUrl) {
         return Promise.resolve(
-          buildJsonResponse({
-            data: resource,
-            meta: { requestId: 'request-verify' },
-          }),
+          'code' in testCase
+            ? buildJsonResponse(
+                {
+                  error: { code: testCase.code, message: 'Verification read failed' },
+                  meta: { requestId: 'request-verify' },
+                },
+                testCase.status,
+              )
+            : buildJsonResponse({ data: testCase.resource, meta: { requestId: 'request-verify' } }),
         );
       }
       throw new Error(`Unexpected fetch URL: ${url}`);
@@ -643,7 +672,7 @@ describe('CLITestHelpers.finalizeWithScenarios', () => {
 
     const sessionId = await helpers.createSession();
 
-    await expect(helpers.finalizeWithScenarios(sessionId, 'S0')).rejects.toThrow(expectedError);
+    await expect(helpers.finalizeWithScenarios(sessionId, 'S0')).rejects.toThrow(testCase.expectedError);
   });
 
   it('does not retain a prior available payload when a later read is unavailable', async () => {
@@ -673,20 +702,14 @@ describe('CLITestHelpers.finalizeWithScenarios', () => {
       }
       if (url === verificationUrl) {
         verificationReads += 1;
-        const resource: VerificationResource =
-          verificationReads === 1
-            ? buildAvailableVerificationResource()
-            : {
-                availability: 'unavailable',
-                finalizationId: 'finalization-1',
-                reason: 'finalization_not_current',
-                message: 'Finalization is not current',
-              };
+        const meta = { requestId: `request-verify-${verificationReads}` };
         return Promise.resolve(
-          buildJsonResponse({
-            data: resource,
-            meta: { requestId: `request-verify-${verificationReads}` },
-          }),
+          verificationReads === 1
+            ? buildJsonResponse({ data: buildAvailableVerificationResource(), meta })
+            : buildJsonResponse(
+                { error: { code: 'VERIFICATION_NOT_FOUND', message: 'Verification data not found' }, meta },
+                404,
+              ),
         );
       }
       throw new Error(`Unexpected fetch URL: ${url}`);
@@ -697,6 +720,6 @@ describe('CLITestHelpers.finalizeWithScenarios', () => {
     const firstResult = await helpers.finalizeWithScenarios(sessionId, 'S0');
     expect(firstResult.data.verificationStatus).toBe('success');
 
-    await expect(helpers.finalizeWithScenarios(sessionId, 'S0')).rejects.toThrow(/verification result is unavailable/i);
+    await expect(helpers.finalizeWithScenarios(sessionId, 'S0')).rejects.toThrow(/404.*VERIFICATION_NOT_FOUND/);
   });
 });

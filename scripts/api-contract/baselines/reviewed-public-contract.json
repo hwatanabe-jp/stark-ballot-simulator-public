@@ -1,7 +1,7 @@
 {
   "capturedAt": "1970-01-01T00:00:00.000Z",
   "comparatorType": "public-contract-baseline",
-  "contractHash": "2eef14747d92953e0852cd4105c03144f091fef58a11211b7bb8b2c800805ff9",
+  "contractHash": "03aca52fcad6bbdf15c4dbc56506c9ed20aaa6b29e8c6d56ee1a1b58fae38221",
   "dirtyStatus": "dirty",
   "mountedBehavior": [
     {
@@ -1069,8 +1069,7 @@
           "SESSION_CAPABILITY_REQUIRED",
           "SESSION_CAPABILITY_INVALID",
           "SESSION_CAPABILITY_EXPIRED",
-          "SESSION_NOT_FOUND",
-          "INVALID_OFFSET"
+          "SESSION_NOT_FOUND"
         ],
         "envelope": "standard-error-envelope",
         "responses": [
@@ -1118,12 +1117,6 @@
             "contentType": "application/json",
             "envelope": "standard-error-envelope",
             "status": 404
-          },
-          {
-            "code": "INVALID_OFFSET",
-            "contentType": "application/json",
-            "envelope": "standard-error-envelope",
-            "status": 400
           }
         ]
       },
@@ -1652,7 +1645,9 @@
           "SESSION_CAPABILITY_EXPIRED",
           "SESSION_NOT_FOUND",
           "SESSION_NOT_FINALIZED",
-          "USER_NOT_VOTED"
+          "USER_NOT_VOTED",
+          "VERIFICATION_NOT_FOUND",
+          "INVALID_FINALIZATION_ARTIFACT"
         ],
         "envelope": "standard-error-envelope",
         "responses": [
@@ -1712,6 +1707,18 @@
             "contentType": "application/json",
             "envelope": "standard-error-envelope",
             "status": 400
+          },
+          {
+            "code": "VERIFICATION_NOT_FOUND",
+            "contentType": "application/json",
+            "envelope": "standard-error-envelope",
+            "status": 404
+          },
+          {
+            "code": "INVALID_FINALIZATION_ARTIFACT",
+            "contentType": "application/json",
+            "envelope": "standard-error-envelope",
+            "status": 500
           }
         ]
       },
@@ -1734,7 +1741,7 @@
           "content": "json",
           "schema": {
             "algorithm": "json-wire-admission",
-            "fingerprint": "a9685115b6389d5bee2c3445882eedbd79735d0ae387439ebe1c70d0cf921c7e"
+            "fingerprint": "9877ca2b695c1f151e92b53073ee60ae4815eabbbc2b020b4a634c14057b8d92"
           },
           "status": 200
         }
@@ -2510,7 +2517,8 @@
           "USER_NOT_VOTED",
           "VOTING_NOT_COMPLETE",
           "INVALID_FINALIZATION_ARTIFACT",
-          "VERIFICATION_FAILED"
+          "VERIFICATION_FAILED",
+          "SESSION_NOT_FOUND"
         ],
         "envelope": "standard-error-envelope",
         "responses": [
@@ -2619,6 +2627,12 @@
             "contentType": "application/json",
             "envelope": "standard-error-envelope",
             "status": 400
+          },
+          {
+            "code": "SESSION_NOT_FOUND",
+            "contentType": "application/json",
+            "envelope": "standard-error-envelope",
+            "status": 404
           }
         ]
       },
@@ -2697,6 +2711,7 @@
           "SESSION_CAPABILITY_EXPIRED",
           "PAYLOAD_TOO_LARGE",
           "GLOBAL_LIMIT_EXCEEDED",
+          "SESSION_NOT_FOUND",
           "ASYNC_FINALIZATION_DISABLED",
           "FINALIZATION_NOT_CANCELLABLE"
         ],
@@ -2752,6 +2767,12 @@
             "contentType": "application/json",
             "envelope": "standard-error-envelope",
             "status": 503
+          },
+          {
+            "code": "SESSION_NOT_FOUND",
+            "contentType": "application/json",
+            "envelope": "standard-error-envelope",
+            "status": 404
           },
           {
             "code": "ASYNC_FINALIZATION_DISABLED",
@@ -3303,70 +3324,70 @@
     }
   ],
   "schemaAuthorityFingerprints": {
-    "packages/api-contract/src/schemas/artifacts.ts": "858baa97886eff7edb657df6f5f3904a4749cc7da7f5f957aa506678580593d4",
-    "packages/api-contract/src/schemas/bulletin.ts": "aa6aa89801954c14df9b04f5c6b30d667f64fd74c95b7fd6b6b31b179c4dd2ba",
-    "packages/api-contract/src/schemas/errors.ts": "2dcc90e3c48dea9d133f0d730e27417084cdbfae3e2f7c804f38f1b97652cd5f",
-    "packages/api-contract/src/schemas/finalizations.ts": "0700c3c66b38cf36ed7bead4045b470dee8d83731ec03b2f36e1382992e7b1ef",
+    "packages/api-contract/src/schemas/artifacts.ts": "aaffafdcc9af1e10070f7c5bb636630c1560d4aab93aca7559791e6086731b0b",
+    "packages/api-contract/src/schemas/bulletin.ts": "fa9ed7891ecf9085d548036d584deb25ed3ee25a3b2bc8fdd57037f9321c95ad",
+    "packages/api-contract/src/schemas/errors.ts": "76ef7b2d69be8a94eb3de06d4af3989298d10bebfe3807eceeaad08fddb40816",
+    "packages/api-contract/src/schemas/finalizations.ts": "160cb1e926d7530a87dc9175db26579ea007c40dbd27393fff42e4af252efe32",
     "packages/api-contract/src/schemas/index.ts": "2f657f8833eb661006e944aa86e84c3750af2eda67ff42200560a58762e39f09",
-    "packages/api-contract/src/schemas/primitives.ts": "3ca13c3515be8be088bf53f952fcd95f9d35d51736451c25817b69cd71ffc1b1",
+    "packages/api-contract/src/schemas/primitives.ts": "827bad1e666dd1b1b42d36d5349e8055831694580161bf90e99976e9091b2e53",
     "packages/api-contract/src/schemas/progress.ts": "24e51b84f7253ec688e174c867dde32fbf8b5a70e95acc850990bc3c6ab3c619",
-    "packages/api-contract/src/schemas/sessions.ts": "d9f99879d0459e1a0886d4a1ce54689ac2e1a74bb4c5a716e5b64250eec68adb",
-    "packages/api-contract/src/schemas/verification.ts": "19e16970f6f71a3bf7ed289e9a30bf497233b0c429b034c6a22fefa2cbf0a490",
-    "packages/api-contract/src/schemas/votes.ts": "120d5e7f78e060aedea9f39a227ca1d7b5aa52ad99bbcbddfa68ce9422ccb5ab",
+    "packages/api-contract/src/schemas/sessions.ts": "49db4a500e5d8271bc8ae2afec11de92917a7c1379bc0a0f4afee5b9cad65394",
+    "packages/api-contract/src/schemas/verification.ts": "b0743e8a9184ea050b2ad6a909ceaf07a724f408fcc7e00ef19a3dd04cfe6399",
+    "packages/api-contract/src/schemas/votes.ts": "85de1b825d9a7bb2ffb5fe5f7c791afabdaeffd801363077dd04314cc83a0ebd",
     "packages/crypto-primitives/src/hex.ts": "a41810b0a5f0159d01bfa49660f9c75c5b82d90731820edfbb5c6936b1767ba8",
     "packages/crypto-primitives/src/index.ts": "6207df5cfc5d1070acfec43695581cf41157d207a8e149817f41d5e1a633297a",
     "packages/crypto-primitives/src/sha256.ts": "5ebac6059ee777e7999930de856d9f6bcfc244963b69b36df9ed8c9d0c0d2de1",
     "packages/crypto-primitives/src/vote-commitment-domain.generated.ts": "3a4c2f326e671c0e5e1149aaf141085a8a9270883385ec9616ed1a2aa92f9db7",
-    "packages/merkle/src/consistency-proof.ts": "701c8e8d22e6bbc0f71d4ee538c6ed34906736fa102ba529c501988eae455cc0",
-    "packages/merkle/src/rfc6962-merkle-tree.ts": "11e19523938c30f320ebd1122a798cef82d7f114f5da8207b29a7e8969e46ed7",
-    "packages/merkle/src/rfc6962-proof.ts": "60d37e3bf2155e927261fbb4c5ce7fc837262779fdb4f0cf126f1a42579bb9ad",
-    "packages/validation/src/definedProperties.ts": "f77755491daa420490ad06270bd55f86c2ff176082e18a09da2f33d552e0ccae",
+    "packages/merkle/src/consistency-proof.ts": "bf2f4008483bd8ec559d68f44606158b56b9415786bd001ff9e1b2cb3cf3433a",
+    "packages/merkle/src/rfc6962-merkle-tree.ts": "4d79e2335b073d0282a79f0abcbbc3c12fa3125fc51bb4690426305214044f5c",
+    "packages/merkle/src/rfc6962-proof.ts": "b3f438ce2b99c1d261e076bb0fb4c498504d3103b82f78242f0ea1bb78a01815",
+    "packages/validation/src/definedProperties.ts": "a95eb69a4c5970927024a29c6f6d07974e0b11a1d38e65dfd2a8cd1ae6e9b2b0",
     "packages/validation/src/safe-verifier-segment.ts": "9484a08bad254c0e0907f1b6d3fca3b25c2c62361d468271ae4a1d8b4fe3f91d",
-    "packages/validation/src/schema-openapi.ts": "b776cd3cfe0805e30875eabbeb927b445c71af667ddb2074a198211cb361157d",
-    "packages/validation/src/schema.ts": "5716726c100b4db17cdbdb63575e917927c20d11de70135352901a067f4107b2",
+    "packages/validation/src/schema-openapi.ts": "be0b0d190c7ef0c65e9bec1129c9ffde6f124daff630e3b0d5d93be8150284a1",
+    "packages/validation/src/schema.ts": "52b47a1b8ebf4566386ad530dfe972711a9cdd6bc95c36f933d7aee361a39173",
     "packages/validation/src/unknown-value-guards.ts": "7b8084b65e232a257d8f7d4671e28a87c8d71c2cbc7ab16cd336d5a5f03c5e4d",
-    "packages/verification/src/merkle/bitmap-merkle-tree.ts": "4edcf598c5a92a3203d8b4d0df58bf48c5f3db01c6d3e1f25e928423c951fc4e",
+    "packages/verification/src/merkle/bitmap-merkle-tree.ts": "01078aa4d2d51ed35e561089f48d2cecd359374bdb0f0c05d505cd9fdce5de2e",
     "packages/verification/src/shared/constants.ts": "dd92f092bb2d3da9cec46ef40558dde74e7cdcbbc7fa7fa5f4bbf9e24ae5bd48",
     "packages/verification/src/shared/types.ts": "80077fa90a887d21774b96a89db55ab4894271fc0c8c8fb7b03cc2cab05559d9",
-    "packages/verification/src/verification/bitmap-proof-types.ts": "7c345986c48e1a5f37cafaa15994e6e282d5020e21131ef7e1c8840bd0a69d93",
-    "packages/verification/src/verification/bitmap-verifier.ts": "642d3f6fa6391bb3ff2d95e995cc4266cae8c47d00f63050006ddb9cd02bff0f",
+    "packages/verification/src/verification/bitmap-proof-types.ts": "2ca87de89f9249b1d3bb17aca474959e1eadb1c2ba0284f1f0f632fbc8393a42",
+    "packages/verification/src/verification/bitmap-verifier.ts": "0646137914aec9e40fafb449ebf409548bfc6433b30c9239dfc285a59c6f8fac",
     "packages/verification/src/verification/build-verification-checks.ts": "19b04a7016b2909aebc50d736c3f5241dcdbc63723d8ab6802c4fbeaa6c0a037",
     "packages/verification/src/verification/build-verification-steps.ts": "fc9a3d11f39240611b14c1ed5e41ead671b649548b9fc1730ebe891161df3254",
     "packages/verification/src/verification/consistency-proof-types.ts": "3ca5ea1e8076f85478fcbefe1a6eba2fede790b5cac692455fe180a65fbf0e6a",
-    "packages/verification/src/verification/consistency-verifier.ts": "1d4f29bf94981ff3ba4d1d85a514cb7411db82395c74ffc4720538273ca61377",
+    "packages/verification/src/verification/consistency-verifier.ts": "e988dd7eb636e3f44bb5a379c0577fb2e8547f4658fbe56f3f6def6ff311a615",
     "packages/verification/src/verification/engine/admit-evidence.ts": "559df18b09d8d1885aa8300ea6d670658a0d16e647c6cb63d1c2e366d0f8a992",
     "packages/verification/src/verification/engine/derive-stages.ts": "4e47c7f1042c34c775709dd634eaa006b3ba5643e6cba0fe18c503d313880404",
     "packages/verification/src/verification/engine/evaluate-checks.ts": "14d3f94de1371a0bf84c8e45077cd2f511fe8f60af422225ee88b23055be8313",
-    "packages/verification/src/verification/engine/types.ts": "591eecb9b337ce4873473fc4151fbf7a1b5beeec71c3126cd06ec4f75dff488c",
+    "packages/verification/src/verification/engine/types.ts": "7c8ffa924f555f472c80be014ca441accac4449f01e8be0d75844510338e8899",
     "packages/verification/src/verification/evidence-acquisition.ts": "98706974833100026b24436c080469bcfca736513e31059964744ee722d77e65",
-    "packages/verification/src/verification/excluded-count.ts": "bf8840f408a2f9f90b3d67e0c67aa5c610cdeda45c6301745cd0ae4c790301ab",
+    "packages/verification/src/verification/excluded-count.ts": "0f8dabe00ee1d4a2a3579f2efb0d0b010b2ab5fc2d4c7c585bfc308649de9fe4",
     "packages/verification/src/verification/fail-closed-status.ts": "6708f721f1cca0889cb9a3008599117acd7d616914271baaeb91ea6ff81748e9",
-    "packages/verification/src/verification/finalization-tamper.ts": "ff20eb0a7772081f9c00ae5b470aad892e995c358ef3fc557bad86c23254e859",
-    "packages/verification/src/verification/index-identifiers.ts": "e0115f06a30571ba5c8dbef160fd82ea39502ef0dc63fc9c5c67961f0038179f",
-    "packages/verification/src/verification/local-cast-checks.ts": "fd1ad7491234fb551be39f8b9de0700aaec993fe974d5a423b4a756d099d16ff",
+    "packages/verification/src/verification/finalization-tamper.ts": "de8ec992efcb602e02a971fba50605d69436bf0f50f870581ce1a1ff637893ad",
+    "packages/verification/src/verification/index-identifiers.ts": "20903290e101d986166aa5fd249f7d2616b08d01b873221f5ef05dfe0fff530f",
+    "packages/verification/src/verification/local-cast-checks.ts": "539965f60b09ab186c2aab1b282532612e15ae64fe625479bfbc88c1ad0198e1",
     "packages/verification/src/verification/merkle.ts": "e36983192593aab806e5cc3048c224b45a4d0796ddc70a23a233ff1c054ef2d8",
-    "packages/verification/src/verification/public-audit-artifact-consistency.ts": "f1ee869adaa527de64f4e9fd0ef5bf61c27c12fcc9eb2d5c52a20a291f8d6f8e",
+    "packages/verification/src/verification/public-audit-artifact-consistency.ts": "30bdc5e9adca408c785edc8cddcce4b5185cbb25129cb1f4bca8e667e578c954",
     "packages/verification/src/verification/public-audit-artifacts.ts": "fa33e5d5552c9aae736961fa236cd76950f0834d19d9f47da0d85b08e4d38393",
-    "packages/verification/src/verification/public-input-contract.ts": "ee9eb51abf8ea2e42859c0a87f7a64fa4777a8962a07784f0c915556dbc4a122",
-    "packages/verification/src/verification/public-verification-result.ts": "0006a56e26b6aaacd3708ed3dd126a1e38813ed072c3e7c5a3abe961c1989ab8",
-    "packages/verification/src/verification/scenario-projection.ts": "b0eb6e68c46be87fb578428ff29b7fbe0e16898f3241a7930f4bdf1cad9461af",
+    "packages/verification/src/verification/public-input-contract.ts": "022f1d9cf8f4dcc02d2050fe5b0f8ebc4e8ccdd7a270a34adf1d6d0ba209bf79",
+    "packages/verification/src/verification/public-verification-result.ts": "61871ba6c8c2464069e7fef7387e6d98ad0b7c2272f5db6b2324ad39cd2022e6",
+    "packages/verification/src/verification/scenario-projection.ts": "efcfee797eae69193f998f1cdc05a8959b04b10eb5b8ea18ea063b1fd32f5fb8",
     "packages/verification/src/verification/step-types.ts": "a4fb32a09301c42791c132ca8b05a6521f3cbf98b625fa46b206204d3a534382",
-    "packages/verification/src/verification/sth-verifier.ts": "6d344e7b41aacc107cadb9f61254ca7a6ec75e774e95dbb1c022748797cbeb68",
-    "packages/verification/src/verification/verification-checks.ts": "0d7048d08bf856e8e1c7e49c83274e5f595c0998d7fbc00deb24ec0b2ebffba5",
-    "packages/verification/src/verification/verification-presentation-policy.ts": "3ac28cb7b1fdd39307cd0dd614c9cdf9692f5a92365cab5786fbb7fe3f1f74bc",
+    "packages/verification/src/verification/sth-verifier.ts": "0e81d85692c7a9214842528b700a1c6fdde5a43ca469cfb21fc47bec9c53de2b",
+    "packages/verification/src/verification/verification-checks.ts": "df3e34ea1261e0ebe70a0dabbdd6aad93dda59b8f0b6c8fbbd7c461fe0b3be2e",
+    "packages/verification/src/verification/verification-presentation-policy.ts": "a9bc9f1f5db9f570c19fd7b2d7858c25159b655eb8467346a2579fb1f29ae4fb",
     "packages/verification/src/verification/verification-summary.ts": "65c3fa680655a457fe5e1dd80bc652e378f1505811997830eb51418eed785f89",
-    "packages/verification/src/verification/verifier-service-report.ts": "46cb3f9dfba9d24bfc609a794adaa5e6e4e8b7ca83efc208b06e9f031ece8030",
-    "packages/zkvm-contract/src/zkvm/bitmap-core.ts": "0bb28183e95d54c4cd3e8c6555aa109d62611d53dc3a0148bdc1dad4f1d229c6",
+    "packages/verification/src/verification/verifier-service-report.ts": "4d293c3682d15109689aa3b25b80cdfc13b4a6c02dbedaf73046dcf55d665290",
+    "packages/zkvm-contract/src/zkvm/bitmap-core.ts": "3569f7815750d27610f9b999875fa87047d1ef87422b7feaa6086ee4987fa5b5",
     "packages/zkvm-contract/src/zkvm/contract-constants.ts": "668829d1a2657440e8ff59ac7b977edce8c2bced590faa01612274251b015272",
     "packages/zkvm-contract/src/zkvm/contract-values.ts": "6b220d6ba40064197227d4c64941e946cddc8fcb18712380be4c77d9d5d886d0",
     "packages/zkvm-contract/src/zkvm/election-config.ts": "98a323c35de9170534c0ef22173dcd90c5b10c54503dca8f86782ee09cfa1001",
     "packages/zkvm-contract/src/zkvm/guards.ts": "ea87a64b37724a1749e956bda4af763273f1d30710cea66b375b0cba765f432f",
     "packages/zkvm-contract/src/zkvm/hex.ts": "736d2ff002d2b29e46261bed142a90a98f8a07982046a527342a0c2f4d7fa261",
-    "packages/zkvm-contract/src/zkvm/identifiers.ts": "6d15a401bea5b05868c0d1dead32a4fb3e336ee441dbedfa14d2b18b1ea5e3f7",
-    "packages/zkvm-contract/src/zkvm/journal-guards.ts": "b7e04c242b4beb67595c3c7ecfb3cec10fe0ce2e66f708fea29cfd27667b510f",
+    "packages/zkvm-contract/src/zkvm/identifiers.ts": "5a28e7b2518834b62916638295171bc9d4d2e170a9391fa8af522bb70dec760f",
+    "packages/zkvm-contract/src/zkvm/journal-guards.ts": "e69ec3d686d3fef81c762873afb3ae29a076ecd103c943437ccd4b2847a01478",
     "packages/zkvm-contract/src/zkvm/semantic-contract.generated.ts": "eeb7aed89c2f9bdb00dc1b972a405b9ddcb673e6c2d5a586e85aced42444378f",
-    "packages/zkvm-contract/src/zkvm/semantic-contract.ts": "683d38c6ca7137ad20dd819de404a2ecb9997a31964904daa0394f58bb4662de",
-    "packages/zkvm-contract/src/zkvm/types.ts": "73747f3cc4296f25a1833d8feefe46ecc8fcbc1d883b88e38aced927b40d87bc",
+    "packages/zkvm-contract/src/zkvm/semantic-contract.ts": "4161e1acb1854943356afb82b2c9373078c843ce14d3f8e431e4834039afd896",
+    "packages/zkvm-contract/src/zkvm/types.ts": "a8f6cd8b99b616455777b65286c36a13edcc45c706ce0702b8680a04d8768e9a",
     "zkvm/contract-core/src/current-zkvm-semantic-contract.json": "d774e0e1ced003f47503ccecd535ea93de95b661505f0dd1abd0cb5a0eb56dc0"
   },
   "schemaExports": [
@@ -3441,7 +3462,7 @@
     "VerificationObservationResponseSchema": "de4117d9216f3d0d556544cf968551da44e16dd47d4aded34d3b88e457c95c45",
     "VerificationResourceParamsSchema": "ebb8fe064c9376fe065738d337de2af0caa48506626f501e7433cab29b5c3cb8",
     "VerificationResourceQuerySchema": "9544f52c95e393022a560a73c084d80772d41d922a3ea1bf5f974b9bfe89c684",
-    "VerificationResourceResponseSchema": "86bd186f220340335cdb597c5b471f9dc23c4ee07082c5aafbfda9c2d3fe51ce",
+    "VerificationResourceResponseSchema": "17715034cee4721b9389a7f3e717159e0e8fa6a121d08970faed11ee842386d0",
     "VerificationRunRequestSchema": "8dbc2fd54f9a3c25376928252d3db06761a523d1fea4c4c1175c6dbdd2e4e012",
     "VerificationRunResponseSchema": "5cfca4e1236cdc7db75ae06b64ee72a88e8992513e578ea32cd4dcd6d7eab802",
     "VoteRequestSchema": "4a1b6c1f5860858601fa7dbed0a871f6872ab6228ac80913244d309c32cdc076",
@@ -3482,7 +3503,7 @@
       "VerificationObservationResponseSchema": "7bc03784f5d859185422653eec36c3445ff99b364b431b44c90ab69c2015ee9f",
       "VerificationResourceParamsSchema": "648c6f81ebc9454a7577703842e4d4a67c4fb7c603e873df83aacf9da3e8b85e",
       "VerificationResourceQuerySchema": "e0db6efa48f4ec4758710478f13aa52834b72d4d7ce0c5a2f6712f91200021a5",
-      "VerificationResourceResponseSchema": "a9685115b6389d5bee2c3445882eedbd79735d0ae387439ebe1c70d0cf921c7e",
+      "VerificationResourceResponseSchema": "9877ca2b695c1f151e92b53073ee60ae4815eabbbc2b020b4a634c14057b8d92",
       "VerificationRunRequestSchema": "a938defadb96a2bc30689c232ce4a323a401d5cace6e119f636275bf4f863759",
       "VerificationRunResponseSchema": "e00b1786887e117c0415ed00ad84300243774a850db933aaa8425b1508b67fb2",
       "VoteRequestSchema": "5114a3e91c7d2642aa127fa9ee8c981e06ed7d3eab0992526fc7f7205a6d8973",
@@ -3490,5 +3511,5 @@
     }
   },
   "sourceRef": "HEAD",
-  "sourceSha": "5ff8c657128f"
+  "sourceSha": "8233898996c9"
 }

@@ -29,7 +29,7 @@ const OPENAPI_ROUTE_REFERENCE = {
   'sessions.finalizations.verification.get': {
     summary: 'Read verification evidence',
     description:
-      'Returns the available fail-closed public verification resource, optionally including its journal. The current mounted route converts unavailable or corrupt preparation outcomes to its declared internal-error response.',
+      'Returns verification evidence for the current finalization, optionally including its journal. A stale finalization returns 404. An unavailable or inconsistent cast proof can yield a 200 response with unavailable voter evidence. Invalid finalization artifacts return 500.',
     tag: 'Verification',
     parameterOverlays: SESSION_ID_PATH,
   },
@@ -99,7 +99,8 @@ const OPENAPI_ROUTE_REFERENCE = {
   },
   'sessions.finalizations.current.inputCommitment.get': {
     summary: 'Read the input commitment',
-    description: 'Returns the hash commitment that binds the current zkVM input.',
+    description:
+      'Returns the input commitment computed from all votes stored for the session. It can differ from the prover input commitment when votes are excluded.',
     tag: 'Artifacts',
     parameterOverlays: SESSION_ID_PATH,
   },

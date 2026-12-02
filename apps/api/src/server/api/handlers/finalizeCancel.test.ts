@@ -35,7 +35,8 @@ import { createHonoApp, ORIGIN_VERIFY_HEADER } from '../routes/hono';
 
 const emitCanonicalEventMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@stark-ballot/diagnostics/canonicalEvents', () => ({
+vi.mock(import('@stark-ballot/diagnostics/canonicalEvents'), async (importOriginal) => ({
+  ...(await importOriginal()),
   emitCanonicalEvent: emitCanonicalEventMock,
 }));
 
@@ -318,6 +319,130 @@ describe('cancelFinalizationHandler', () => {
     expectRequestStatusLog(loggerWarnSpy, 409);
   });
 
+  it('returns a conflict and preserves the stored result when success wins the cancellation race', async () => {
+    const sessionId = asSessionId('session-cancel-race');
+    const { finalizationId, queuedAtMs, startedAtMs, completedAtMs } = buildSucceededState();
+    const store = createMockVoteStore({
+      getSessionIdentity: () => Promise.resolve(buildIdentity(sessionId)),
+      getVotingRecord: () => Promise.resolve(buildVotingRecord(sessionId)),
+    });
+    await store.markFinalizationRunning(sessionId, { finalizationId, queuedAtMs, startedAtMs, scenarioContext });
+    const markFailed = store.markAwsFinalizationFailed;
+    let winningRecord: FinalizationRecord | undefined;
+    vi.spyOn(store, 'markAwsFinalizationFailed').mockImplementationOnce(async (id, payload) => {
+      winningRecord = await store.markFinalizationSucceeded(id, {
+        finalizationId,
+        queuedAtMs,
+        startedAtMs,
+        completedAtMs,
+        finalizationResult: buildFinalizationResultFromJournal({
+          journal: createTestJournal(),
+          imageId: `0x${'1'.repeat(64)}`,
+        }),
+      });
+      return markFailed(id, payload);
+    });
+    vi.mocked(getGlobalStore).mockReturnValue(store);
+
+    const response = await createCancelTestApp(asyncRuntimeProfile).request(
+      `http://localhost/api/sessions/${sessionId}/finalizations/${finalizationId}/cancel`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [SESSION_CAPABILITY_HEADER]: createCapabilityToken(sessionId),
+          [ORIGIN_VERIFY_HEADER]: originVerifyHeader,
+        },
+        body: JSON.stringify({}),
+      },
+    );
+
+    expect(winningRecord?.state.status).toBe('succeeded');
+    expect(await store.getCurrentFinalizationRecord(sessionId)).toEqual(winningRecord);
+    await expectStandardErrorResponse(response, { status: 409, error: 'FINALIZATION_NOT_CANCELLABLE' });
+  });
+
+  describe.each(['AWS', 'lifecycle'])('%s store transitions', (adapter) => {
+    it.each(['timeout', 'failure', 'different reason', 'different timestamp', 'identical cancellation'])(
+      'matches the stored cancellation value after a competing %s',
+      async (winner) => {
+        const sessionId = asSessionId('session-race');
+        const { finalizationId, queuedAtMs, startedAtMs, completedAtMs } = buildSucceededState();
+        vi.spyOn(Date, 'now').mockReturnValue(completedAtMs);
+        const store = createMockVoteStore({
+          getSessionIdentity: () => Promise.resolve(buildIdentity(sessionId)),
+          getVotingRecord: () => Promise.resolve(buildVotingRecord(sessionId)),
+        });
+        if (adapter === 'lifecycle') Object.defineProperty(store, 'markAwsFinalizationFailed', { value: undefined });
+        const running = { finalizationId, queuedAtMs, startedAtMs };
+        await store.markFinalizationRunning(sessionId, { ...running, scenarioContext });
+        let winningRecord: FinalizationRecord | undefined;
+        vi.spyOn(store, 'getAwsFinalizationRuntimeMetadata').mockImplementationOnce(async () => {
+          winningRecord =
+            winner === 'timeout'
+              ? await store.markFinalizationTimedOut(sessionId, { ...running, timeoutAtMs: completedAtMs })
+              : await store.markFinalizationFailed(sessionId, {
+                  ...running,
+                  failedAtMs: winner === 'different timestamp' ? completedAtMs - 1 : completedAtMs,
+                  error:
+                    winner === 'failure'
+                      ? { code: 'FINALIZATION_FAILED', message: 'Execution failed' }
+                      : {
+                          code: 'USER_CANCELLED',
+                          message: winner === 'different reason' ? 'Other reason' : 'Cancelled by user request',
+                        },
+                });
+          return undefined;
+        });
+        vi.mocked(getGlobalStore).mockReturnValue(store);
+        const response = await createCancelTestApp(asyncRuntimeProfile).request(
+          `http://localhost/api/sessions/${sessionId}/finalizations/${finalizationId}/cancel`,
+          {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              [SESSION_CAPABILITY_HEADER]: createCapabilityToken(sessionId),
+              [ORIGIN_VERIFY_HEADER]: originVerifyHeader,
+            },
+            body: JSON.stringify({}),
+          },
+        );
+        expect(winningRecord?.state.status).toBe(winner === 'timeout' ? 'timeout' : 'failed');
+        expect(await store.getCurrentFinalizationRecord(sessionId)).toEqual(winningRecord);
+        if (winner === 'identical cancellation') {
+          expect(response.status).toBe(200);
+          expect((await readJsonRecord(response))['data']).toEqual(winningRecord?.state);
+        } else {
+          expect(response.status).toBe(409);
+          expect(getApiErrorCode(await readJsonRecord(response))).toBe('FINALIZATION_NOT_CANCELLABLE');
+        }
+      },
+    );
+  });
+
+  it('returns the session lookup error on cancellation', async () => {
+    const sessionId = asSessionId('session-absent');
+    vi.mocked(getGlobalStore).mockReturnValue(
+      createMockVoteStore({
+        getSessionIdentity: () => Promise.resolve(null),
+        getVotingRecord: () => Promise.resolve(null),
+      }),
+    );
+    const response = await createCancelTestApp(asyncRuntimeProfile).request(
+      `http://localhost/api/sessions/${sessionId}/finalizations/exec-absent/cancel`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [SESSION_CAPABILITY_HEADER]: createCapabilityToken(sessionId),
+          [ORIGIN_VERIFY_HEADER]: originVerifyHeader,
+        },
+        body: JSON.stringify({}),
+      },
+    );
+    expect([response.status, getApiErrorCode(await readJsonRecord(response))]).toEqual([404, 'SESSION_NOT_FOUND']);
+  });
+
   it('records a privacy-safe cancellation transition attempt at the caller boundary', async () => {
     const sessionId = asSessionId('session-cancel-attempt');
     const finalizationId = asFinalizationId('exec-cancel-attempt');
@@ -340,7 +465,7 @@ describe('cancelFinalizationHandler', () => {
     };
     const markAwsFinalizationFailed = vi
       .fn<MockVoteStore['markAwsFinalizationFailed']>()
-      .mockResolvedValue(failedState);
+      .mockImplementation((_sessionId, payload) => Promise.resolve({ ...failedState, failedAtMs: payload.failedAtMs }));
     const store = buildStore(sessionId, pendingState, {
       markAwsFinalizationFailed,
     });
@@ -401,7 +526,7 @@ describe('cancelFinalizationHandler', () => {
     };
     const markAwsFinalizationFailed = vi
       .fn<MockVoteStore['markAwsFinalizationFailed']>()
-      .mockResolvedValue(failedState);
+      .mockImplementation((_sessionId, payload) => Promise.resolve({ ...failedState, failedAtMs: payload.failedAtMs }));
     vi.mocked(getGlobalStore).mockReturnValue(
       buildStore(sessionId, pendingState, {
         markAwsFinalizationFailed,

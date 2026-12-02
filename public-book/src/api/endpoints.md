@@ -1,6 +1,6 @@
 # エンドポイント一覧
 
-セッション作成から証拠の取得まで、ブラウザと CLI が呼び出す API の要求・応答をまとめます。すべてのパスは `/api` で始まります。
+セッション作成から証拠の取得まで、ブラウザと CLI が呼び出す API の要求・応答をまとめます。すべてのパスは `/api` で始まります。対象はサーバーの API で、`pnpm dev` のブラウザ内 mock は応答の一部を簡略化しています。
 
 ## API 一覧
 
@@ -18,7 +18,7 @@
 | `GET`    | [`/api/sessions/:sessionId/finalizations/:finalizationId/artifacts/bundle`](#get-apisessionssessionidfinalizationsfinalizationidartifactsbundle)                    | バンドル ZIP 取得          |
 | `GET`    | [`/api/sessions/:sessionId/finalizations/:finalizationId/artifacts/report`](#get-apisessionssessionidfinalizationsfinalizationidartifactsreport)                    | 検証レポート取得           |
 | `GET`    | [`/api/sessions/:sessionId/bulletin`](#get-apisessionssessionidbulletin)                                                                                            | 掲示板の確認               |
-| `GET`    | [`/api/sessions/:sessionId/bulletin/consistency-proof`](#get-apisessionssessionidbulletinconsistency-proof)                                                         | RFC 6962 整合性証明        |
+| `GET`    | [`/api/sessions/:sessionId/bulletin/consistency-proof`](#get-apisessionssessionidbulletinconsistency-proof)                                                         | 整合性証明                 |
 | `GET`    | [`/api/sessions/:sessionId/votes/:voteId/inclusion-proof`](#get-apisessionssessionidvotesvoteidinclusion-proof)                                                     | 投票包含証明               |
 | `GET`    | [`/api/sessions/:sessionId/finalizations/current/bitmap-proofs/:kind/:voteIndex`](#get-apisessionssessionidfinalizationscurrentbitmap-proofskindvoteindex)          | ビットマップの証明材料     |
 | `GET`    | [`/api/sessions/:sessionId/bulletin/sth`](#get-apisessionssessionidbulletinsth)                                                                                     | STH スナップショット       |
@@ -42,7 +42,7 @@ HEAD は GET 処理前に `404` で拒否します。
 - `SESSION_CAPABILITY_REQUIRED` (`401`)
 - `SESSION_CAPABILITY_INVALID` (`401`)
 - `SESSION_CAPABILITY_EXPIRED` (`401`)
-- `SESSION_NOT_FOUND` (`404`; セッションを読み取る API)
+- `SESSION_NOT_FOUND` (`404`; セッションを読み取る API。休止中の開発環境では `POST /api/sessions` も返す)
 
 ### JSON の成功応答
 
@@ -62,7 +62,7 @@ JSON の成功応答は、結果を `data`、要求 ID を `meta` に入れま�
 
 ### JSON のエラー応答
 
-公開 API の標準エラーは HTTP ステータスを本文に重複させず、次の形を使います。
+公開 API の標準エラーは次の形です。HTTP ステータスは本文に含めません。
 
 ```json
 {
@@ -100,7 +100,7 @@ AWS の API Gateway は、レート制限時に `RATE_LIMITED` (`429`)、バッ�
 ### ボディサイズ、Turnstile、レート制限
 
 JSON 本文を持つ API は `API_REQUEST_BODY_LIMIT_BYTES`（既定 16 KiB）の対象で、超過時は
-`PAYLOAD_TOO_LARGE` (`413`) を返します。
+`PAYLOAD_TOO_LARGE` (`413`) を返します。AWS では、API Gateway が本文のモデル検査で `INVALID_REQUEST` (`400`) を先に返す場合があります。サイズ超過を CloudFront や API Gateway が先に拒否した場合、`413` の本文は上の JSON 形式ではないことがあります。
 
 | API                                  | Turnstile         | アプリ内のレート制限                                 |
 | ------------------------------------ | ----------------- | ---------------------------------------------------- |
@@ -113,7 +113,7 @@ JSON 本文を持つ API は `API_REQUEST_BODY_LIMIT_BYTES`（既定 16 KiB）�
 
 ローカルでメモリ上のレート制限ストアを使うプロファイルでは、集計・検証の上記カウンター検査を省略します。
 
-Turnstile のトークンは本文の `turnstileToken` に置きます。AWS の main では、表で action を示した三つの API で検査を必須とします。AWS の develop では、運用者用の入口制限を通った要求に限り省略します。
+Turnstile のトークンは本文の `turnstileToken` に置きます。検証に失敗すると `CAPTCHA_FAILED` (`403`) です。Turnstile の検証サービス自体がエラーを返した場合は、同じコードをそのステータス（たとえば `502`）で返します。AWS の main では、表で action を示した三つの API で検査を必須とします。AWS の develop では、運用者用の入口制限を通った要求に限り省略します。
 [ローカルの四つのプロファイル](../aws/runtime-boundary.md#実行プロファイル)では Turnstile を省略します。
 
 ## セッションと投票
@@ -148,9 +148,9 @@ Turnstile のトークンは本文の `turnstileToken` に置きます。AWS の
 保存済みの票 ID・投票時刻・投票時ルートを返します。別の投票内容への変更は `ALREADY_VOTED` で拒否します。
 集計開始後の同一投票の再送はレシートの取得だけを行い、票を追加しません。
 
-通信切断や `INTERNAL_ERROR` (`500`) は、投票が未保存であることを意味しません。
+通信切断や `INTERNAL_ERROR` (`500`) のあとも、投票が保存されている場合があります。
 同じ投票内容を保持して再試行してください。認証・レート制限・環境ごとの Turnstile 検証は再送にも適用されます。
-この復旧は再試行を契機に行い、利用者の離脱後にバックグラウンドで完了させる保証ではありません。
+この復旧は、再試行を受けたときに行います。
 
 要求本文:
 
@@ -216,11 +216,11 @@ Turnstile のトークンは本文の `turnstileToken` に置きます。AWS の
 
 `succeeded` の `result` は、証明に結び付く値、画面表示、投票者の証拠、ファイル取得の可否に分かれます。
 
-- `authority`: `imageId`, `journal` と、任意の `receipt`, `electionManifest`, `closeStatement`
+- `authority`: `imageId`, `journal` と、任意の `receipt`、任意の `electionManifest` と `closeStatement` の組（二つは必ずそろえる）
 - `presentation`: 得票数、ビットマップルート、入力コミットメント、検証状態などの表示用データ
 - `voterEvidence`: `state=available` または `state=verification-gated`
 - `artifactAvailability`: `bundle`, `report`, `includedBitmap`, `seenBitmap` ごとの
-  `available` / `unavailable`。ビットマップの `available` は、現在の集計に結び付く別ファイルが検査済みで保存されていることを示す
+  `available` / `unavailable`。ビットマップの `available` は、検査済みの非公開ビットマップが、成功した集計とともに保存されていることを示す
 
 スキーマは、ジャーナルと表示用データに重複する値、Image ID、公開監査ファイル、レポートと状態、投票者の証拠、シナリオ、ファイル取得可否の整合性を検査します。表示の得票数と証明の得票数が違う場合は、改ざんシナリオの証拠として保持できます。ただし、シナリオや検証結果の説明もその差と一致している必要があります。
 
@@ -238,7 +238,7 @@ Turnstile のトークンは本文の `turnstileToken` に置きます。AWS の
 - `200`: 同期処理後の集計リソース
 - `202`: 受け付けた非同期集計のリソース
 
-同期完了は `succeeded`、新規の非同期受付は `pending` です。既存の非同期試行がある場合はその状態を返します。成功時の結果は同じ集計 ID に結び付きます。
+同期完了は `succeeded`、新規の非同期受付は `pending` です。既存の非同期試行がある場合は、成功済みのものを含めて、その状態を `202` で返します。同期処理では、完了後の再要求は `SESSION_ALREADY_FINALIZED` です。成功時の結果は同じ集計 ID に結び付きます。
 
 主な固有エラー:
 
@@ -256,8 +256,8 @@ Turnstile のトークンは本文の `turnstileToken` に置きます。AWS の
 
 現在の保存済み集計を返します。まだ集計がない場合も成功応答となり、`data` は `null` です。存在する場合は上記の集計リソースを返します。
 
-AWS の失敗・timeout の照合は閲覧に依存せず、定期的に起動する writer が担います。
-未保存の失敗状態を GET の表示用に投影しません。
+AWS の失敗・timeout の照合は、定期的に起動する writer が担います（休止中の開発環境では停止します）。
+GET は、保存済みの状態だけを返します。
 
 ### `POST /api/sessions/:sessionId/finalizations/:finalizationId/cancel`
 
@@ -265,15 +265,15 @@ URL のパスで指定した実行中の集計をキャンセルします。
 
 要求本文:
 
-- `reason`（任意、最大 256 文字）
+- `reason`（任意、最大 256 文字。UTF-16 のコード単位で数える）
 - 本文に `executionId` や `finalizationId` は置きません
 
-応答 (`200`) はキャンセル後の集計リソースです。
+この要求のキャンセルが保存された場合、応答 (`200`) はキャンセル後の集計リソースです。
 
 主な固有エラー:
 
-- `ASYNC_FINALIZATION_DISABLED` (`404`)
-- `FINALIZATION_NOT_CANCELLABLE` (`409`)
+- `ASYNC_FINALIZATION_DISABLED` または `SESSION_NOT_FOUND` (`404`)
+- `FINALIZATION_NOT_CANCELLABLE` (`409`、キャンセル済み、または別の完了・失敗が先に保存された場合)
 - `GLOBAL_LIMIT_EXCEEDED` (`503`)
 
 ## 検証 API
@@ -296,20 +296,21 @@ URL のパスで指定した実行中の集計をキャンセルします。
 - `voterEvidence`: `availability=available` または `availability=unavailable`
 - `journal`: `representation=included` の `value`、または `representation=omitted`
 
-`available` の応答は、チェックと段階の構成、証明に結び付く値、レポートと状態、投票者の証拠、付属ジャーナル、シナリオ、表示判定の相互整合性も検査します。表示の得票数と証明の得票数の差は検証対象として保持できますが、その差を無視したチェック成功や Verified 表示を許すデータは受理しません。
+`available` の応答は、チェックと段階の構成、証明に結び付く値、レポートと状態、投票者の証拠、付属ジャーナル、シナリオ、表示判定の相互整合性も検査します。表示の得票数と証明の得票数の差は、失敗の証拠として保持します。その差と矛盾するチェック成功や表示判定を含むデータは拒否します。
 
-検証データ全体の読み取り準備で `unavailable` / `corrupt` と判定された場合、現在の API は `INTERNAL_ERROR` (`500`) を返します。これは、取得できた応答の中で投票者の証拠だけが `voterEvidence.availability=unavailable` になる場合とは異なります。
+古い集計 ID の応答には `Cache-Control: no-store` が付きます。読み取り失敗の内部理由はサーバーログに記録されます。
 
 主な固有エラー:
 
-- `SESSION_NOT_FINALIZED` (`400`)
-- `USER_NOT_VOTED` (`400`)
-- `INTERNAL_ERROR` (`500`、検証データの読み取り準備に失敗した場合を含む)
+- `SESSION_NOT_FINALIZED` または `USER_NOT_VOTED` (`400`)
+- `VERIFICATION_NOT_FOUND` (`404`、古い集計 ID)
+- `INVALID_FINALIZATION_ARTIFACT` (`500`、保存された証跡の不整合)
 
 ### `POST /api/sessions/:sessionId/finalizations/:finalizationId/verification`
 
-サーバー側の STARK レシート検証を実行します。実行中の応答は再送も `202`、終了済みの結果は `200` です。
-古い集計 ID への要求は `409 FINALIZATION_NOT_CURRENT` で拒否します。受付成功だけでは Verified を意味しません。
+サーバー側の STARK レシート検証を開始します。現在の集計が成功済みであることが前提で、満たさない場合は `SESSION_NOT_FINALIZED`、古い集計 ID は `409 FINALIZATION_NOT_CURRENT` です。この確認は、保存済みの検証状態を読む前に行います。
+
+保存済みの検証状態がない場合と `not_run` の場合は、検証を開始します。AWS では作業をキューに登録して `202` を返し、ローカルでは検証の完了を待って結果を `200` で返します。実行中の再送は `202` です。終了済み（`success` / `failed` / `dev_mode`）の再送は、保存済みの状態を `200` で返し、Image ID の解決と再検証を行いません。`running` の再送は、AWS でキューへの投入記録がなければ作業を再投入します。応答が示すのは検証の状態です。最終判定は、検証 GET のチェックに、ブラウザが計算した Cast の結果と、保存した投票の記録との比較の結果を合わせて決まります。
 
 - 要求本文: 追加フィールドを許さない空オブジェクト `{}`
 - 応答 (`200`) の `data`:
@@ -326,7 +327,7 @@ URL のパスで指定した実行中の集計をキャンセルします。
 
 ### `POST /api/sessions/:sessionId/finalizations/:finalizationId/verification/observations`
 
-ブラウザで確認した Cast チェックの結果を観測記録として保存します。最終判定やサーバー側チェックの結果は、クライアントから指定できません。
+ブラウザで確認した Cast チェックの結果を観測記録として保存します。クライアントが送るのは Cast の 4 チェックの状態だけです。サーバーは、その状態を自分のチェック結果に重ねて最終判定を導きます。
 
 現在の集計 ID を指定し、その集計に対するサーバー検証が `success` / `failed` / `dev_mode` で終了している必要があります。
 
@@ -353,15 +354,15 @@ URL のパスで指定した実行中の集計をキャンセルします。
 
 ## Artifact 取得 API
 
-二つの API とも `X-Session-Capability` を要求し、セッションと集計 ID を確認してからファイルを返します。S3 の保存先 URL や署名付き URL を返してそちらから取得させる方式ではありません。
+二つの API とも `X-Session-Capability` を要求し、セッションと集計 ID を確認してから、ファイルの本文を直接返します。
 
 ### `GET /api/sessions/:sessionId/finalizations/:finalizationId/artifacts/bundle`
 
 秘密データを含まない配布対象 `bundle.zip` を返します。
 
 - `200`: ZIP のバイト列
-- `206`: `Range` で要求した部分のバイト列
-- S3 に保存した大きい ZIP は範囲を指定した取得が必須
+- `206`: `Range` で要求した部分のバイト列。1 回の応答は 4 MiB までで、返した範囲は `Content-Range` で示す
+- 4 MiB を超える ZIP は、範囲を指定した取得が必須
 
 主な固有エラー:
 
@@ -373,8 +374,7 @@ URL のパスで指定した実行中の集計をキャンセルします。
 
 ### `GET /api/sessions/:sessionId/finalizations/:finalizationId/artifacts/report`
 
-認証付きで取得するレポート `verification.json` を JSON 本文として返します。これは配布対象 `bundle.zip` には
-含まれません。
+認証付きで取得するレポート `verification.json` を JSON 本文として返します。`bundle.zip` とは別のファイルで、上限は 4 MiB です。
 
 主な固有エラー:
 
@@ -403,15 +403,11 @@ URL のパスで指定した実行中の集計をキャンセルします。
 - `data.rootHistory`（任意）
 - `meta.page.nextOffset`, `meta.page.hasMore`（ページを指定した要求時）
 
-主な固有エラー:
-
-- `INVALID_OFFSET` (`400`)
-
-そのほかの不正なクエリーは `INVALID_REQUEST` (`400`) です。
+不正な `offset` と `limit` は `INVALID_REQUEST` (`400`) です。末尾を超える `offset` には、空のページを返します。
 
 ### `GET /api/sessions/:sessionId/bulletin/consistency-proof`
 
-RFC 6962 の整合性証明を返します。
+掲示板の[整合性証明](../protocol/ct-merkle.md#整合性証明consistency-proof)を返します。証明は RFC 6962 の方式に基づき、古いサイズが 1 の場合に固有の表現を使います。
 
 クエリー:
 
@@ -428,13 +424,15 @@ RFC 6962 の整合性証明を返します。
 - `oldSubtreeHashes` / `appendSubtreeHashes`（任意）
 - `generatedAtMs`
 
+`fromTreeSize <= toTreeSize <= 現在のツリーサイズ` を満たさない組は `INVALID_SIZE` です。`fromTreeSize` が 0 の場合と、二つのサイズが等しい場合、`proofNodes` は空です。
+
 主な固有エラー:
 
 - `INVALID_SIZE` (`400`)
 
 ### `GET /api/sessions/:sessionId/votes/:voteId/inclusion-proof`
 
-指定した投票の包含証明を返します。セッションの集計が完了している必要があり、証明の所有者と現在の集計との対応を検査します。
+指定した投票の包含証明を返します。セッションの集計が完了している必要があります。取得できるのは、利用者自身の票と、S3・S4 で対象になったボット票です。それ以外の票 ID は `VOTE_NOT_FOUND` です。
 
 応答 (`200`) の `data`:
 
@@ -465,13 +463,13 @@ RFC 6962 の整合性証明を返します。
 - `leaf`: 自票の状態 `value`（真偽値）と、その葉だけの `nonce`（32 バイトの16進文字列）
 - `auditPath[]`: `hash`, `position` (`left` / `right`)
 
-各位置が独立した葉です。他票の状態・nonceと、nonceを導出する非公開の `bitmapSeed` は返しません。[ビットマップ Merkle](../protocol/bitmap-merkle.md)で検証方法を定義します。
+各位置が独立した葉で、応答が含むのは自票の葉の値とnonce、兄弟ハッシュです。検証方法は[ビットマップ Merkle](../protocol/bitmap-merkle.md)で定義します。
 
 `If-None-Match` を受理し、一致時は `304` を返します。
 
 主な固有エラー:
 
-- `INVALID_BITMAP_PROOF_REQUEST` (`400`)
+- `INVALID_BITMAP_PROOF_REQUEST` (`400`; 自票以外の位置、または要求した種類のビットマップを利用できない場合)
 - `USER_NOT_VOTED` (`400`)
 
 ### `GET /api/sessions/:sessionId/bulletin/sth`
@@ -499,7 +497,7 @@ RFC 6962 の整合性証明を返します。
 
 ### `GET /api/sessions/:sessionId/finalizations/current/input-commitment`
 
-現在の集計の入力コミットメントだけを返します。投票先や乱数などの秘密入力は含みません。
+現在の集計の入力コミットメントだけを返します。
 
 応答 (`200`) の `data`:
 

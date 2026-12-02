@@ -38,6 +38,7 @@ import { once } from 'node:events';
 import { spawn } from 'child_process';
 import { setTimeout as delay } from 'timers/promises';
 import { detectTampering } from '@stark-ballot/verification/tamper-detection';
+import { applyRecordedCastChecks } from '@stark-ballot/verification/recorded-cast-checks';
 import { pollUntil } from '@stark-ballot/test-support/testing/poll';
 import { resolveExpectedImageIdFromMapping } from '@stark-ballot/validation/image-id-policy';
 import { CURRENT_METHOD_VERSION } from '@stark-ballot/zkvm-contract/zkvm/types';
@@ -433,9 +434,17 @@ export class CLIVotingTest {
       const { finalizationMode, finalizationId, finalizationHistory } = resolveCliFinalizationMetadata(
         finalizeResult.meta,
       );
-      const verificationContractErrors = collectCliVerificationContractErrors(finalizeResult.data, {
-        requireRequiredChecksSuccess: !testCase.expectedTamper,
-      });
+      const { checks } = applyRecordedCastChecks(
+        finalizeResult.data.verificationChecks ?? [],
+        voteResult,
+        finalizeResult.data.voteReceipt,
+      );
+      const verificationContractErrors = collectCliVerificationContractErrors(
+        { ...finalizeResult.data, verificationChecks: checks },
+        {
+          requireRequiredChecksSuccess: !testCase.expectedTamper,
+        },
+      );
 
       this.reportFinalizationContractErrors(finalizationId, verificationContractErrors, errors);
 
@@ -542,14 +551,14 @@ export class CLIVotingTest {
     this.log(`Submitting user vote: ${userChoice}`);
     const voteResult = await helpers.submitVote(sessionId, userChoice);
     this.log(`User vote submitted: ${userChoice} (commitment: ${voteResult.commitment.slice(0, 8)}...)`, 'success');
-    if (this.config.verbose && voteResult.voteId) {
+    if (this.config.verbose) {
       this.log(`Vote ID: ${voteResult.voteId}`, 'info');
     }
 
-    // Step 3: Generate bot votes
-    this.log('Generating bot votes...');
+    // Check the bot vote count reported by the server.
+    this.log('Checking bot voting progress...');
     await helpers.generateBotVotes(sessionId);
-    this.log('Bot votes generated: 63 votes', 'success');
+    this.log('Server reported 63 bot votes', 'success');
 
     return { sessionId, voteResult };
   }
@@ -709,7 +718,7 @@ export class CLIVotingTest {
     errors: string[],
   ): Promise<void> {
     const { runtimeProfile, proofPayload, data, verificationBundlePath } = input;
-    this.log('Verifying STARK proof...');
+    this.log('Checking receipt evidence...');
     const proofProfile = resolveRuntimeProfile({ RUNTIME_PROFILE: runtimeProfile }).proof;
     const starkOptions: NonNullable<Parameters<typeof helpers.verifySTARK>[1]> = {
       proofProfile,
@@ -739,7 +748,7 @@ export class CLIVotingTest {
       const suffix = describeVerifiedReceipt(mockReceipt, proofProfile, verificationBundlePath);
       const statusSuffix =
         data.verificationStatus && data.verificationStatus !== 'success' ? ` [status=${data.verificationStatus}]` : '';
-      this.log('STARK proof verified' + suffix + statusSuffix, 'success');
+      this.log('Receipt evidence check passed' + suffix + statusSuffix, 'success');
     } else {
       errors.push('STARK proof verification failed');
       this.log('STARK proof verification failed', 'error');
@@ -751,10 +760,8 @@ export class CLIVotingTest {
     const finalMerklePath = userVoteProof?.merklePath;
     this.log('Verifying Merkle inclusion...');
 
-    // Use the final Merkle path from finalize response if available
-    const merklePathToUse = finalMerklePath && finalMerklePath.length > 0 ? finalMerklePath : voteResult.merklePath;
-    const leafIndexFromFinalize = userVoteProof?.leafIndex;
-    const leafIndexToUse = typeof leafIndexFromFinalize === 'number' ? leafIndexFromFinalize : voteResult.leafIndex;
+    const merklePathToUse = finalMerklePath ?? [];
+    const leafIndexToUse = userVoteProof?.leafIndex ?? voteResult.bulletinIndex;
 
     this.logMerkleEvidence(input, { finalMerklePath, merklePathToUse, leafIndexToUse });
 
@@ -804,8 +811,8 @@ export class CLIVotingTest {
     input: CliVoteInclusionInput,
     evidence: CliMerkleEvidence,
   ): boolean {
-    const { userVoteProof, voteResult } = input;
-    const { treeSizeForProof, proofRoot } = evidence;
+    const { userVoteProof, voteResult, tallyResult } = input;
+    const { treeSizeForProof, proofRoot, merklePathToUse, leafIndexToUse } = evidence;
     if (
       userVoteProof &&
       typeof userVoteProof.leafIndex === 'number' &&
@@ -820,20 +827,8 @@ export class CLIVotingTest {
         { treeSize: treeSizeForProof },
       );
     }
-    return this.verifyOriginalMerklePath(helpers, input, evidence);
-  }
-
-  private verifyOriginalMerklePath(
-    helpers: CLITestHelpers,
-    input: CliVoteInclusionInput,
-    evidence: CliMerkleEvidence,
-  ): boolean {
-    const { voteResult, tallyResult } = input;
-    const { merklePathToUse, leafIndexToUse } = evidence;
-    const effectivePath =
-      Array.isArray(merklePathToUse) && merklePathToUse.length > 0 ? merklePathToUse : voteResult.merklePath;
-    if (Array.isArray(effectivePath) && effectivePath.length > 0) {
-      return helpers.verifyMerkle(voteResult.commitment, effectivePath, leafIndexToUse, tallyResult.merkleRoot, {
+    if (merklePathToUse.length > 0) {
+      return helpers.verifyMerkle(voteResult.commitment, merklePathToUse, leafIndexToUse, tallyResult.merkleRoot, {
         treeSize: tallyResult.totalVotes,
       });
     }

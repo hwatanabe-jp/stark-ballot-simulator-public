@@ -36,7 +36,7 @@ resource "terraform_data" "skeletal_app_lane" {
 
     precondition {
       condition     = local.api_origin_verify_header_configured
-      error_message = "The CloudFront API origin requires a non-empty AWSCURRENT value at EXPECTED_ORIGIN_VERIFY_HEADER_REF."
+      error_message = "The CloudFront API origin requires a non-empty SecureString value at EXPECTED_ORIGIN_VERIFY_HEADER_REF."
     }
 
     precondition {
@@ -44,7 +44,7 @@ resource "terraform_data" "skeletal_app_lane" {
         !local.target_develop_operator_gate_requested
         || (local.operator_gate_keyset_configured && local.api_origin_verify_header_configured)
       )
-      error_message = "operator-gated develop requires a valid tracked KMS-backed operator-gate keyset and non-empty AWSCURRENT origin-verify secret."
+      error_message = "operator-gated develop requires a valid tracked KMS-backed operator-gate keyset and non-empty origin-verify SecureString."
     }
 
     precondition {
@@ -76,7 +76,7 @@ check "develop_operator_gate_configured" {
       !local.target_develop_operator_gate_requested
       || (local.operator_gate_keyset_configured && local.api_origin_verify_header_configured)
     )
-    error_message = "operator-gated develop requires a valid tracked KMS-backed keyset and AWSCURRENT at EXPECTED_ORIGIN_VERIFY_HEADER_REF."
+    error_message = "operator-gated develop requires a valid tracked KMS-backed keyset and a SecureString at EXPECTED_ORIGIN_VERIFY_HEADER_REF."
   }
 }
 

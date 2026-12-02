@@ -39,25 +39,29 @@ function withTempDir(run: (dir: string) => void): void {
 }
 
 describe('render-backend-config.sh', () => {
-  it('renders an account-aware target account backend key when state identity is supplied', () => {
+  it.each([
+    ['another matching value', REVIEWED_STATE_BUCKET, REVIEWED_STATE_KMS_ALIAS],
+    ['an empty value', '', ''],
+  ] as const)('renders the reviewed backend when a matching alias is paired with %s', (_label, bucket, kmsAlias) => {
     withTempDir((dir) => {
       const envFile = path.join(dir, '.env.local');
       const outputFile = path.join(dir, 'backend.local.hcl');
       writeFileSync(
         envFile,
         [
-          `TERRAFORM_STATE_BUCKET=${REVIEWED_STATE_BUCKET}`,
+          `TERRAFORM_STATE_BUCKET=${bucket}`,
+          `TERRAFORM_STATE_BUCKET_NAME=${REVIEWED_STATE_BUCKET}`,
           'TERRAFORM_ACCOUNT_ALIAS=stark-dev',
           'TERRAFORM_DEPLOYMENT_ENVIRONMENT=develop',
           'TERRAFORM_STATE_SCOPE=bootstrap',
-          `TERRAFORM_STATE_KMS_ALIAS=${REVIEWED_STATE_KMS_ALIAS}`,
+          `TERRAFORM_STATE_KMS_KEY_ID=${REVIEWED_STATE_KMS_ALIAS}`,
           'TERRAFORM_AWS_REGION=ap-northeast-1',
         ].join('\n'),
       );
 
       const result = spawnSync('bash', [SCRIPT_PATH, '--env-file', envFile, '--output', outputFile], {
         encoding: 'utf8',
-        env: terraformBackendTestEnv(),
+        env: terraformBackendTestEnv({ TERRAFORM_STATE_KMS_ALIAS: kmsAlias }),
       });
 
       expect(result.status).toBe(0);
@@ -110,41 +114,32 @@ describe('render-backend-config.sh', () => {
   });
 
   it.each([
-    {
-      label: 'state bucket',
-      stateBucket: 'wrong-terraform-state',
-      stateKmsAlias: REVIEWED_STATE_KMS_ALIAS,
-      expected: 'Terraform target state bucket does not match the reviewed deployment configuration.',
-    },
-    {
-      label: 'state KMS key',
-      stateBucket: REVIEWED_STATE_BUCKET,
-      stateKmsAlias: 'alias/wrong-terraform-state',
-      expected: 'Terraform target state KMS key does not match the reviewed deployment configuration.',
-    },
-  ])('rejects a target backend with the wrong reviewed $label', ({ expected, stateBucket, stateKmsAlias }) => {
+    ['TERRAFORM_STATE_BUCKET', 'TERRAFORM_STATE_BUCKET_NAME', REVIEWED_STATE_BUCKET],
+    ['TERRAFORM_STATE_BUCKET_NAME', 'TERRAFORM_STATE_BUCKET', REVIEWED_STATE_BUCKET],
+    ['TERRAFORM_STATE_KMS_KEY_ID', 'TERRAFORM_STATE_KMS_ALIAS', REVIEWED_STATE_KMS_ALIAS],
+    ['TERRAFORM_STATE_KMS_ALIAS', 'TERRAFORM_STATE_KMS_KEY_ID', REVIEWED_STATE_KMS_ALIAS],
+  ] as const)('rejects a conflicting %s when its other alias matches', (variable, otherAlias, reviewed) => {
     withTempDir((dir) => {
       const envFile = path.join(dir, '.env.local');
       const outputFile = path.join(dir, 'backend.local.hcl');
       writeFileSync(
         envFile,
         [
-          `TERRAFORM_STATE_BUCKET=${stateBucket}`,
           'TERRAFORM_ACCOUNT_ALIAS=stark-dev',
           'TERRAFORM_DEPLOYMENT_ENVIRONMENT=develop',
           'TERRAFORM_STATE_SCOPE=bootstrap',
-          `TERRAFORM_STATE_KMS_ALIAS=${stateKmsAlias}`,
-          'TERRAFORM_AWS_REGION=ap-northeast-1',
+          `${otherAlias}=${reviewed}`,
         ].join('\n'),
       );
 
       const result = spawnSync('bash', [SCRIPT_PATH, '--env-file', envFile, '--output', outputFile], {
         encoding: 'utf8',
-        env: terraformBackendTestEnv(),
+        env: terraformBackendTestEnv({ [variable]: 'conflicting-value' }),
       });
-
       expect(result.status).toBe(2);
-      expect(result.stderr).toContain(expected);
+      expect(result.stderr).toMatch(new RegExp(`\\b${variable}\\b`));
+      expect(`${result.stdout}${result.stderr}`).not.toContain('conflicting-value');
+      expect(`${result.stdout}${result.stderr}`.includes(reviewed)).toBe(false);
       expect(() => readFileSync(outputFile, 'utf8')).toThrow();
     });
   });

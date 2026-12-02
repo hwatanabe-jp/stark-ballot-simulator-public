@@ -20,7 +20,7 @@ function quotedTypeTextEnd(comment: string, start: number): number {
 
 const TYPE_TEXT_QUOTES = new Set(['"', "'", '`']);
 
-function jsDocTypeExpression(comment: string, start: number): string {
+function jsDocTypeExpressionEnd(comment: string, start: number): number {
   let depth = 1;
   for (let index = start; index < comment.length; index += 1) {
     const character = comment[index];
@@ -28,17 +28,36 @@ function jsDocTypeExpression(comment: string, start: number): string {
       index = quotedTypeTextEnd(comment, index);
     } else if (character === '{') depth += 1;
     else if (character === '}' && --depth === 0) {
-      return comment.slice(start, index).replace(/\n\s*\*/gu, '\n');
+      return index;
     }
   }
   throw new Error('Unterminated JSDoc type expression.');
 }
 
-function jsDocTypeExpressions(comment: string): string[] {
+const JSDOC_TYPE_TAGS = new Set(['type', 'typedef', 'param', 'return', 'returns', 'throws', 'extends', 'implements']);
+
+function jsDocTypeExpressions(rawComment: string): string[] {
+  const comment = rawComment.replace(/^[\t ]*\* ?/gmu, '');
   const expressions: string[] = [];
-  const tags = /@(?:type|typedef|param|returns?|throws|extends|implements)\s*\{/gu;
-  for (const match of comment.matchAll(tags)) {
-    expressions.push(jsDocTypeExpression(comment, match.index + match[0].length));
+  // Block boundaries require a line prefix. Typed tags can also share a line.
+  const tagPattern = /(?:(^[\t ]*@)|@)([A-Za-z][\w-]*)(?=[\s{]|$)(\s*\{)?/u;
+  const fencePattern = /^ {0,3}(`{3,}(?=[^`\r\n\u2028\u2029]*$)|~{3,})(.*)$/u;
+  const tokens = new RegExp(`${tagPattern.source}|${fencePattern.source}`, 'gmu');
+  let inExample = false;
+  let fence: string | undefined;
+  for (let match = tokens.exec(comment); match; match = tokens.exec(comment)) {
+    const [, blockTagStart, tag, openingBrace, marker, fenceInfo] = match;
+    if (marker) {
+      if (!fence) fence = marker;
+      else if (marker.startsWith(fence) && /^[\t ]*$/u.test(fenceInfo ?? '')) fence = undefined;
+      continue;
+    }
+    if (fence || !tag) continue;
+    if (blockTagStart) inExample = tag === 'example';
+    if (inExample || !openingBrace || !JSDOC_TYPE_TAGS.has(tag)) continue;
+    const end = jsDocTypeExpressionEnd(comment, tokens.lastIndex);
+    expressions.push(comment.slice(tokens.lastIndex, end));
+    tokens.lastIndex = end + 1;
   }
   return expressions;
 }

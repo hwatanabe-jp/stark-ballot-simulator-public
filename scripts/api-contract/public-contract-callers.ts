@@ -220,7 +220,7 @@ export const PUBLIC_CONTRACT_CALLER_INVENTORY = {
       evidence(
         CLI_HELPERS_PATH,
         /fetch\(`\$\{baseUrl\}\/api\/sessions\/\$\{encodeURIComponent\(sessionId\)\}\/votes`,\s*\{\s*method: 'POST'/u,
-        /const payload = await readJsonRecord\(response, 'submit vote'\);\s*const data = getObjectProperty\(payload, 'data'\)/u,
+        /const payload = await readJsonRecord\(response, 'submit vote'\);\s*const parsed = VoteResponseSchema\.safeParse\(payload\)/u,
       ),
     ],
   }),

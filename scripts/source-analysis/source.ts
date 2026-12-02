@@ -1,5 +1,6 @@
 import {
   parseSync,
+  Visitor,
   visitorKeys,
   type Node,
   type Program,
@@ -59,6 +60,11 @@ function visitChildren(node: Node, visit: (child: Node) => void, uniqueSpans: bo
 }
 
 export function forEachChild(node: Node, visit: (child: Node) => void): void {
+  if (node.type === 'Property' && node.shorthand && node.value.type === 'AssignmentPattern') {
+    // The assignment's left operand occupies the shorthand key's source span.
+    visit(node.value);
+    return;
+  }
   visitChildren(node, visit, true);
 }
 
@@ -67,6 +73,14 @@ export function parseSyntax(fileName: string, text: string): ReturnType<typeof p
   if (result.errors.length > 0) {
     throw new Error(`Cannot parse ${fileName}: ${result.errors.map((error) => error.message).join('; ')}`);
   }
+  new Visitor({
+    Literal(node) {
+      // Oxc leaves the value null when Node cannot compile the literal.
+      if ('regex' in node && node.value === null) {
+        throw new Error(`Cannot parse ${fileName}: invalid regular expression at offset ${node.start}`);
+      }
+    },
+  }).visit(result.program);
   return result;
 }
 

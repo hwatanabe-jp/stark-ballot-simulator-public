@@ -1,6 +1,6 @@
 # Image ID とゲストの識別
 
-Image ID は、RISC Zero がゲストの ELF バイナリから導出する 256 ビットの識別子です。検証者は事前に用意した期待値を `Receipt::verify(expected_image_id)` に渡し、指定したゲストの実行結果かを検証します。
+Image ID は、RISC Zero がゲストの実行イメージから導出する 256 ビットの識別子です。実行イメージは、ゲストの ELF と RISC Zero のカーネルを結合したバイナリから作ります。検証者は事前に用意した期待値を `Receipt::verify(expected_image_id)` に渡し、指定したゲストの実行結果かを検証します。
 
 検証者は、証明を受け取る前に、受け入れる集計プログラムを決める必要があります。任意の得票数を返すゲストでも、そのゲストについて有効な証明を生成できるためです。レシートに書かれた ID をそのまま期待値にすると、プログラムの選択を差出人に任せることになります。
 
@@ -9,20 +9,20 @@ Image ID は、RISC Zero がゲストの ELF バイナリから導出する 256 
 ```mermaid
 flowchart TB
   S[レビューした集計プログラム] --> B[固定した環境でビルド]
-  B --> E[ゲスト ELF]
+  B --> E[ゲストのバイナリ<br/>ELF とカーネルを結合]
   E --> I[Image ID を導出]
   I --> X[検証者が期待値として選択]
   R[受け取ったレシート] --> V[レシートを検証]
   X --> V
 ```
 
-Image ID はゲストの実行イメージから決定的に導出されます。ELF ファイル全体を単純に SHA-256 した値でも、プローバーのコンテナイメージの digest でもありません。
+Image ID はゲストの実行イメージから決定的に導出されます。ゲスト ELF の SHA-256（`guestElfSha256`）や、プローバーのコンテナイメージの digest とは別の値です。
 
-ゲストのソース、依存ライブラリ、Rust コンパイラ、RISC Zero SDK、ビルド環境が変わり、生成されるゲストが変われば Image ID も変わり得ます。同じソース名や同じ `methodVersion` であることだけでは、同じバイナリの証拠になりません。
+ゲストのソース、依存ライブラリ、Rust コンパイラ、RISC Zero SDK、ビルド環境が変わり、生成されるゲストが変われば Image ID も変わり得ます。実行イメージが同じであることを示すのは、Image ID の一致です。
 
 ## Image ID の導出
 
-ホストはビルド時にゲスト ELF とその Image ID を埋め込みます。証明を生成せず、そのホストが使う値を確認するには、リポジトリルートで次を実行します。
+ホストはビルド時に、ゲストのバイナリとその Image ID を埋め込みます。証明を生成せず、そのホストが使う値を確認するには、リポジトリルートで次を実行します。
 
 ```bash
 ./zkvm/target/release/host --print-image-id --json
@@ -59,14 +59,14 @@ API はジャーナルの方式番号を検査し、デプロイ成果物のマ�
 
 ## 検証パイプラインでの役割
 
-検証サービスはレシートラッパーの `image_id` を期待値と比較し、さらに暗号学的な `Receipt::verify` を行います。単に JSON の文字列が一致したことを証明検証の代わりにはしません。
+検証サービスは、レシートラッパーの `image_id` を期待値と比較したうえで、暗号学的な `Receipt::verify` を実行します。
 
-アプリは `stark_image_id_match` と `stark_receipt_verify` の両方を必須とし、レポート・集計結果側の ID の整合も確認します。それらが成功しても、投票の記録、入力の完全性、表示の得票数に対する確認が残ります。
+アプリは `stark_image_id_match` と `stark_receipt_verify` の両方を必須とし、レポート・集計結果側の ID の整合も確認します。投票の記録、入力の完全性、表示の得票数は、ほかの段階のチェックが確認します（[4 段階検証モデル](../verification/four-stage-model.md)）。
 
 ## ゲスト更新とコンテナ更新
 
-ゲストが変わる更新では、新しい Image ID を確定し、マッピング、検証側の期待値、生成するレシートをそろえます。片側だけの更新では、新旧の不一致として検証できなくなります。
+ゲストが変わる更新では、新しい Image ID を確定し、マッピング、検証側の期待値、生成するレシートをそろえます。片側だけを更新すると、新旧の ID が一致せず、検証は失敗します。
 
-一方、ゲストが変わらないコンテナの起動処理の更新なら、コンテナ digest が変わっても Image ID は変わらないことがあります。AWS はこの二つを別々に検査します。コンテナの出所と実行許可は[イメージ署名](../aws/image-signing.md#image-id-との関係)、ゲストの実行結果は Image ID に対するレシート検証で確認します。
+一方、コンテナの起動処理だけを更新した場合は、ゲストが同じなので、コンテナ digest が変わっても Image ID は変わりません。AWS はこの二つを別々に検査します。コンテナの出所と実行許可は[イメージ署名](../aws/image-signing.md#image-id-との関係)、ゲストの実行結果は Image ID に対するレシート検証で確認します。
 
 <!-- source: public/imageId-mapping.json, packages/verification/src/verification/expected-image-id.ts, packages/verification/src/verification/engine/evaluate-checks.ts, apps/api/src/server/api/handlers/verificationRun.ts, packages/zkvm-contract/src/zkvm/journal-guards.ts, verifier-service/src/lib.rs, infra/terraform/bootstrap/app-pipeline-scripts/build-prover-image.ts -->

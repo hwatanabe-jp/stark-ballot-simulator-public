@@ -1,7 +1,7 @@
 # Third-Party Notices
 
-Documentation and non-JavaScript dependency metadata reviewed on 2026-09-19.
-JavaScript dependency metadata reviewed on 2026-11-29.
+Documentation reviewed on 2026-09-19.
+JavaScript and Cargo dependency metadata reviewed on 2026-12-02.
 
 The public application repository is published as a sanitized source snapshot.
 The notices below summarize known third-party licenses for that snapshot,
@@ -103,7 +103,7 @@ safety scan do not establish an external license review.
 Lucide Icons and Contributors license the React icon package under ISC. The
 Feather-derived icons listed in its license carry Cole Bemis’s MIT notice.
 The package includes both copyright and permission notices.
-[Lucide license](https://github.com/lucide-icons/lucide/blob/1.82.0/LICENSE)
+[Lucide license](https://github.com/lucide-icons/lucide/blob/1.85.0/LICENSE)
 
 ## CUDA prover
 
@@ -182,9 +182,9 @@ the generated Public Specs can build without a network fetch:
 
 ## Fallow dead-code gate
 
-The source checkout uses Fallow 3.50.0 for dead-code analysis. The npm CLI and its
+The source checkout uses Fallow 3.51.0 for dead-code analysis. The npm CLI and its
 Linux x64 GNU binary include the MIT license, copyright (c) 2026 Bart Waardenburg.
-[CLI package](https://registry.npmjs.org/fallow/3.50.0) · [Linux binary package](https://registry.npmjs.org/@fallow-cli/linux-x64-gnu/3.50.0)
+[CLI package](https://registry.npmjs.org/fallow/3.51.0) · [Linux binary package](https://registry.npmjs.org/@fallow-cli/linux-x64-gnu/3.51.0)
 
 ## Private source tooling: independent secret scanner
 

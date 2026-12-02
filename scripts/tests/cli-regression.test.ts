@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import type { CLITestHelpers } from '@stark-ballot/test-support/testing/cli-test-helpers';
-import { buildCliVerificationPresentationFixture } from '@stark-ballot/test-support/testing/cli-verification-fixtures';
+import {
+  buildCliVerificationPresentationFixture,
+  cliCastRecord,
+  cliVoteReceipt,
+} from '@stark-ballot/test-support/testing/cli-verification-fixtures';
 import type { CLITestConfig } from './cli-e2e-voting-flow';
 import { CLIVotingTest, configureCliRuntimeProfile } from './cli-e2e-voting-flow';
 import { getStringProperty, requireNonNullObject } from '@stark-ballot/validation/unknown-value-guards';
@@ -37,8 +41,7 @@ function createHelpers(overrides: Partial<CLITestHelpers> = {}): CLITestHelpers 
   const helpers: CLITestHelpers = {
     createSession: vi.fn().mockResolvedValue('session-123'),
     submitVote: vi.fn().mockResolvedValue({
-      leafIndex: 0,
-      merklePath: ['0xabc', '0xdef'],
+      ...cliCastRecord,
       commitment: '0xcommit',
       choice: 'A',
       random: '0xrand',
@@ -46,6 +49,7 @@ function createHelpers(overrides: Partial<CLITestHelpers> = {}): CLITestHelpers 
     generateBotVotes: vi.fn().mockResolvedValue(undefined),
     finalizeWithScenarios: vi.fn().mockResolvedValue({
       data: {
+        voteReceipt: cliVoteReceipt,
         finalizationId: 'finalization-1',
         tally: {
           counts: [64, 0, 0, 0, 0],
@@ -79,6 +83,7 @@ function createHelpers(overrides: Partial<CLITestHelpers> = {}): CLITestHelpers 
         verificationStatus: 'success',
         ...buildCliVerificationPresentationFixture({
           steps: [
+            { id: 'recorded_as_cast', status: 'success' },
             { id: 'counted_as_recorded', status: 'success' },
             { id: 'stark_verification', status: 'success' },
           ],
@@ -348,7 +353,7 @@ describe('CLIVotingTest regression coverage', () => {
     expect(result.details.verificationHash).toMatch(/^[0-9a-f]{64}$/);
     expect(result.details.verificationReportHash).toMatch(/^[0-9a-f]{64}$/);
     expect(describeReceipt).toHaveBeenCalledWith(JSON.stringify({ mock: true }));
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('[OK] STARK proof verified (mock)'));
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('[OK] Receipt evidence check passed (mock)'));
     expect(verifyMerkle).toHaveBeenCalledTimes(1);
     expect(strictDefined(process.env['RUNTIME_PROFILE'])).toBe('static-mock-e2e');
     expect(strictDefined(process.env['VITE_RUNTIME_PROFILE'])).toBe('static-mock-e2e');
@@ -685,7 +690,7 @@ describe('CLIVotingTest regression coverage', () => {
       '[CLI] Production STARK proof enabled; individual status leaves can take more than 10 minutes',
     );
     expect(console.log).toHaveBeenCalledWith(
-      expect.stringContaining('[OK] STARK proof verified (authenticated production RISC Zero receipt)'),
+      expect.stringContaining('[OK] Receipt evidence check passed (authenticated production RISC Zero receipt)'),
     );
     expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('[WARN]'));
     expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('Receipt format could not be classified'));
@@ -698,6 +703,7 @@ describe('CLIVotingTest regression coverage', () => {
       verifySTARK,
       finalizeWithScenarios: vi.fn().mockResolvedValue({
         data: {
+          voteReceipt: cliVoteReceipt,
           finalizationId: 'finalization-1',
           tally: {
             counts: [64, 0, 0, 0, 0],
@@ -731,6 +737,7 @@ describe('CLIVotingTest regression coverage', () => {
           verificationStatus: 'dev_mode',
           ...buildCliVerificationPresentationFixture({
             steps: [
+              { id: 'recorded_as_cast', status: 'success' },
               { id: 'counted_as_recorded', status: 'success' },
               { id: 'stark_verification', status: 'success' },
             ],
@@ -802,6 +809,7 @@ describe('CLIVotingTest regression coverage', () => {
       verifySTARK,
       finalizeWithScenarios: vi.fn().mockResolvedValue({
         data: {
+          voteReceipt: cliVoteReceipt,
           tally: {
             counts: [64, 0, 0, 0, 0],
             merkleRoot: '0xroot',
@@ -834,6 +842,7 @@ describe('CLIVotingTest regression coverage', () => {
           verificationStatus: 'success',
           ...buildCliVerificationPresentationFixture({
             steps: [
+              { id: 'recorded_as_cast', status: 'success' },
               { id: 'counted_as_recorded', status: 'success' },
               { id: 'stark_verification', status: 'success' },
             ],
@@ -894,6 +903,7 @@ describe('CLIVotingTest regression coverage', () => {
     const helpers = createHelpers({
       finalizeWithScenarios: vi.fn().mockResolvedValue({
         data: {
+          voteReceipt: cliVoteReceipt,
           tally: {
             counts: [64, 0, 0, 0, 0],
             merkleRoot: '0xroot',
@@ -926,6 +936,7 @@ describe('CLIVotingTest regression coverage', () => {
           verificationStatus: 'success',
           ...buildCliVerificationPresentationFixture({
             steps: [
+              { id: 'recorded_as_cast', status: 'success' },
               { id: 'counted_as_recorded', status: 'success' },
               { id: 'stark_verification', status: 'success' },
             ],

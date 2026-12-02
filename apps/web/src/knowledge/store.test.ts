@@ -284,8 +284,11 @@ describe('Knowledge Store', () => {
       expect(data).toBeNull();
     });
 
-    it('clears malformed stored knowledge', () => {
-      localStorage.setItem('stark-ballot-knowledge', '{not-json');
+    it.each([
+      ['malformed JSON', '{not-json'],
+      ['an empty array', '[]'],
+    ])('rejects and deletes stored knowledge containing %s', (_shape, stored) => {
+      localStorage.setItem('stark-ballot-knowledge', stored);
 
       expect(getKnowledgeData()).toBeNull();
       expect(localStorage.getItem('stark-ballot-knowledge')).toBeNull();

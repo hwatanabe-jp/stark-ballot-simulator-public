@@ -4,7 +4,7 @@ import { persistAsyncProverInputToS3 } from '@stark-ballot/aws-adapters/finalize
 import { publishProverWorkMessage } from '@stark-ballot/aws-adapters/sqs/publishProverWorkMessage';
 import { loadPublicImageIdMapping } from '@stark-ballot/node-adapters/image-id-mapping';
 import { getDefaultExecutor } from '@stark-ballot/node-adapters/zkvm/executor-factory';
-import { invokeVerifierService } from '@stark-ballot/node-adapters/verifier-service-client';
+import { verifyBundleJournal } from '@stark-ballot/node-adapters/verifier-service-client';
 import type { ResolvedRuntimeProfile } from '@stark-ballot/runtime-config/env/runtimeProfile';
 import { resolvePublicBundlePolicy } from '@stark-ballot/verification/public-bundle-manifest';
 import { resolveExpectedImageId } from '@stark-ballot/verification/image-id';
@@ -67,7 +67,7 @@ function createProofBundleService(
     },
     {
       persistBundle: persistProofVerificationBundle,
-      invokeVerifier: invokeVerifierService,
+      invokeVerifier: verifyBundleJournal,
       publishBundleArtifacts: (input) =>
         publishVerificationBundleArtifacts({ profile, ...input, policy: resolvePublicBundlePolicy('sync') }),
       createMockVerificationReport,

@@ -3,6 +3,7 @@ import { KNOWLEDGE_KEYS } from './types';
 import { toCanonicalRfc6962Proof } from '@stark-ballot/merkle/rfc6962-proof';
 import { isValidHexString } from '@stark-ballot/crypto-primitives';
 import {
+  isNonArrayObject,
   isNonNullObject,
   isNonNegativeSafeInteger,
   isPositiveSafeInteger,
@@ -198,5 +199,5 @@ function isCurrentKnowledgeEntry(rawKey: string, entry: unknown): boolean {
 }
 
 export function isCurrentKnowledgeData(value: unknown): value is Record<string, unknown> & KnowledgeData {
-  return isNonNullObject(value) && Object.entries(value).every(([key, entry]) => isCurrentKnowledgeEntry(key, entry));
+  return isNonArrayObject(value) && Object.entries(value).every(([key, entry]) => isCurrentKnowledgeEntry(key, entry));
 }

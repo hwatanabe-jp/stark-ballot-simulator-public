@@ -38,9 +38,9 @@ deployment identities:
 - Terraform variable files, root documentation entry points, `public-book/`,
   public documentation areas, `catalog-info.yaml`, `openapi/`, and `techdocs/`
   reject every non-zero bare 12-digit account ID. This includes the OpenAPI JSON
-  and TechDocs configuration as well as prose. Private operational and archived
-  documentation is exempt only from this stricter bare-ID rule; the general
-  safety rules still apply.
+  and TechDocs configuration as well as prose. Private operational and archive
+  documents are subject to the general safety rules and exempt from the bare-ID
+  and Terraform backend bucket checks.
 - Publishable source Markdown and every Markdown file in a generated public
   snapshot reject concrete Terraform backend bucket identifiers through
   `terraform_backend_bucket_identifier`. Explicit placeholders and generic
@@ -53,12 +53,11 @@ The reviewed exceptions are deliberately narrow:
   other object path on the same distribution bucket remain blocked.
   - `https://amazon-ecr-credential-helper-releases.s3.us-east-2.amazonaws.com/0.12.0/linux-amd64/docker-credential-ecr-login`
   - `https://amazon-ecr-credential-helper-releases.s3.us-east-2.amazonaws.com/0.12.0/linux-arm64/docker-credential-ecr-login`
-- The private source scan admits the reviewed concrete `accountId` only at
-  `packages/deployment-authority/deployment-targets.json`. The public exporter
-  replaces account IDs and their references with distinct placeholders:
+- The private source scan skips the labeled account-ID rule for all recognized labels and values in
+  `packages/deployment-authority/deployment-targets.json` only. The public exporter
+  replaces account IDs and their references with distinct placeholders,
   `000000000000` for `stark-dev/develop` and `111111111111` for `stark-prod/main`.
-  That path has no private-source exception inside a generated snapshot: an
-  unsanitized exported configuration fails the same account-ID rule.
+  In a generated snapshot the labeled account-ID rule also applies to that file.
 
 ## Contract Guard Inventory
 
@@ -67,7 +66,7 @@ Run each gate for the evidence it owns:
 | Gate                      | Evidence and limits                                                                                                        |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm public-safety:scan` | Leak rules over the selected tree; does not run the policy or compiler suites                                              |
-| `pnpm test:run`           | Complete configured Vitest suite in the current tree, including its retained security tests                                |
+| `pnpm test:run`           | Default Vitest suite, including security tests. zkVM E2E runs separately and DynamoDB Local is opt-in.                     |
 | `pnpm test:public`        | Vitest selection `apps packages scripts/security`; the command does not itself remove private tests from a source checkout |
 | `pnpm type-system:verify` | Compiler checks; private source also checks JavaScript ownership and workspace derivations; separate from Vitest           |
 
@@ -79,11 +78,10 @@ scanner/Gitleaks sources and tests. Therefore `test:public` in the source
 checkout includes private security tests that do not exist in the exported
 tree. A public test result cannot establish the omitted private guards.
 
-Repository-policy source inspection uses Oxc ASTs via
-[scripts/source-analysis](../source-analysis/README.md), with fail-closed syntax
-parsing. Operational versioning uses scoped text rules, and the public-boundary
-scanner walks supplied values. These policy checks do not perform semantic
-TypeScript type checking or use the former TypeScript Compiler API.
+Repository policy parses JavaScript and TypeScript with Oxc via
+[scripts/source-analysis](../source-analysis/README.md) and rejects syntax errors.
+It scans Terraform and HCL as text. Operational versioning uses scoped text rules,
+and the public-boundary scanner inspects only the supplied values.
 
 Compiler-backed ownership/discovery consumers separately use
 [compiler-project.ts](../source-analysis/compiler-project.ts): the installed
@@ -96,10 +94,9 @@ configuration admission and AST policy results do not replace them.
 
 `public-boundary-scan.ts` recursively inspects supplied public-shaped values
 in contract tests. Its adjacent test owns scanner regressions. It detects
-retired fields, private artifact names, private locators, vote openings,
-capability tokens outside explicit path allowlists, raw paths, stack traces,
-signed URLs, and private S3 keys. This is a value-boundary check, not a scan of
-all repository files.
+retired fields, private artifact names, private locators, vote openings, raw paths,
+stack traces, signed URLs, and private S3 keys. Only explicitly allowlisted paths may
+contain a `capabilityToken` field. The scanner flags token-shaped strings at every path.
 
 ### Operational contract versioning
 
@@ -111,7 +108,6 @@ infrastructure, packages, and scripts, it rejects generic
 The exact external tokens `list-objects-v2` and `payload-v2` are built-in
 exceptions. Other external schema fields and version identifiers require an explicit
 `operational-versioning-allow: external-schema-field` or
-`operational-versioning-allow: external-version` comment. Centralized rejection fixtures use
-`operational-versioning-allow: rejection-fixture`. The guard has no dedicated package alias; it runs
-with the private source repository's Vitest suite. Both implementation and test
-are omitted from public snapshots.
+`operational-versioning-allow: external-version` comment. The guard excludes central rejection
+fixtures by path. Individual assertions in scoped tests use `operational-versioning-allow: rejection-fixture`.
+The private Vitest suite runs the guard without a dedicated package alias. Public snapshots omit the guard and its test.

@@ -46,13 +46,25 @@ const nonTurnstileEntrypoints = [
   'verification_worker',
 ] as const satisfies readonly AwsRuntimeEntrypoint[];
 
-const referenceResponses = new Map<string, unknown>([
-  [SESSION_SECRET_REF, { SecretString: SESSION_SECRET }],
-  [VOTE_SECRET_REF, { SecretString: VOTE_SECRET }],
-  [SESSION_TTL_REF, { Parameter: { Value: '120' } }],
-  [TURNSTILE_SECRET_REF, { SecretString: 'turnstile-secret-value' }],
-  [ORIGIN_VERIFY_HEADER_REF, { SecretString: ORIGIN_VERIFY_HEADER }],
-  [LOG_IP_HASH_SALT_REF, { SecretString: LOG_IP_HASH_SALT }],
+function parameter(name: string, value: string, type = 'SecureString') {
+  const env = targetEnv();
+  return {
+    Parameter: {
+      Name: name,
+      ARN: `arn:aws:ssm:${env['AWS_REGION']}:${env['AWS_ACCOUNT_ID']}:parameter${name}`,
+      Type: type,
+      Value: value,
+    },
+  };
+}
+
+const referenceResponses = new Map([
+  [SESSION_SECRET_REF, parameter(SESSION_SECRET_REF, SESSION_SECRET)],
+  [VOTE_SECRET_REF, parameter(VOTE_SECRET_REF, VOTE_SECRET)],
+  [SESSION_TTL_REF, parameter(SESSION_TTL_REF, '120', 'String')],
+  [TURNSTILE_SECRET_REF, parameter(TURNSTILE_SECRET_REF, 'turnstile-secret-value')],
+  [ORIGIN_VERIFY_HEADER_REF, parameter(ORIGIN_VERIFY_HEADER_REF, ORIGIN_VERIFY_HEADER)],
+  [LOG_IP_HASH_SALT_REF, parameter(LOG_IP_HASH_SALT_REF, LOG_IP_HASH_SALT)],
 ]);
 
 function readReferenceFixture(reference: string | undefined, includeTurnstile = false): unknown {
@@ -65,8 +77,8 @@ function pendingReferenceReads() {
   const pending = new Map(
     [...referenceResponses.keys()].map((reference) => [reference, Promise.withResolvers<unknown>()]),
   );
-  const send = vi.fn((command: { input?: { Name?: string; SecretId?: string } }) => {
-    const reference = command.input?.Name ?? command.input?.SecretId;
+  const send = vi.fn((command: { input?: { Name?: string } }) => {
+    const reference = command.input?.Name;
     const request = reference ? pending.get(reference) : undefined;
     if (!request) throw new Error('Unexpected runtime reference');
     return request.promise;
@@ -131,7 +143,7 @@ describe('awsRuntimeConfigReferenceResolver', () => {
       const env = targetEnv();
       delete env['EXPECTED_ORIGIN_VERIFY_HEADER'];
       delete env['LOG_IP_HASH_SALT'];
-      const options = { profile: activeTargetProfile, env, ssmClient: { send }, secretsManagerClient: { send } };
+      const options = { profile: activeTargetProfile, env, ssmClient: { send } };
       const first = ensureAwsRuntimeConfigReferencesLoaded(entrypoint, options);
       const concurrent = ensureAwsRuntimeConfigReferencesLoaded(entrypoint, options);
 
@@ -165,7 +177,6 @@ describe('awsRuntimeConfigReferenceResolver', () => {
       profile: activeTargetProfile,
       env,
       ssmClient: { send },
-      secretsManagerClient: { send },
       invalidNameCollector,
     };
     let settled = false;
@@ -197,9 +208,7 @@ describe('awsRuntimeConfigReferenceResolver', () => {
       resolveRuntimeConfigReference({ name: 'SESSION_CAPABILITY_SECRET', reference: SESSION_SECRET_REF }),
     ).toThrow('no target runtime resolver');
 
-    send.mockImplementation(async (command) =>
-      referenceResponses.get(command.input?.Name ?? command.input?.SecretId ?? ''),
-    );
+    send.mockImplementation(async (command) => referenceResponses.get(command.input?.Name ?? ''));
     await ensureAwsRuntimeConfigReferencesLoaded('public_api', options);
     expect(send).toHaveBeenCalledTimes(referenceResponses.size * 2);
     expect(env['EXPECTED_ORIGIN_VERIFY_HEADER']).toBe(ORIGIN_VERIFY_HEADER);
@@ -207,12 +216,9 @@ describe('awsRuntimeConfigReferenceResolver', () => {
   });
 
   it('loads target references from AWS sources and installs a synchronous resolver', async () => {
-    const send = vi.fn(async (command: { input?: { Name?: string; SecretId?: string } }) => {
+    const send = vi.fn(async (command: { input?: { Name?: string } }) => {
       await Promise.resolve();
-      if (command.input?.Name === VOTE_SECRET_REF || command.input?.Name === TURNSTILE_SECRET_REF) {
-        throw Object.assign(new Error('not found'), { name: 'ParameterNotFound' });
-      }
-      return readReferenceFixture(command.input?.Name ?? command.input?.SecretId, true);
+      return readReferenceFixture(command.input?.Name, true);
     });
 
     const env = targetEnv();
@@ -220,7 +226,6 @@ describe('awsRuntimeConfigReferenceResolver', () => {
       profile: activeTargetProfile,
       env,
       ssmClient: { send },
-      secretsManagerClient: { send },
     });
 
     expect(
@@ -259,7 +264,6 @@ describe('awsRuntimeConfigReferenceResolver', () => {
         profile: activeTargetProfile,
         env,
         ssmClient: { send },
-        secretsManagerClient: { send },
         invalidNameCollector,
       }),
     ).rejects.toThrow('SESSION_CAPABILITY_SECRET_REF must match the reference captured by the runtime profile');
@@ -270,46 +274,14 @@ describe('awsRuntimeConfigReferenceResolver', () => {
   });
 
   it('supports capability-token and vote-secret resolution in target non-mock mode after AWS preload', async () => {
-    const ssmSend = vi.fn(async (command: { input?: { Name?: string } }) => {
-      await Promise.resolve();
-      const reference = command.input?.Name;
-      if (!reference) {
-        throw Object.assign(new Error('not found'), { name: 'ParameterNotFound' });
-      }
-      switch (reference) {
-        case SESSION_TTL_REF:
-          return { Parameter: { Value: '120' } };
-        default:
-          throw Object.assign(new Error('not found'), { name: 'ParameterNotFound' });
-      }
-    });
-    const secretsSend = vi.fn(async (command: { input?: { SecretId?: string } }) => {
-      await Promise.resolve();
-      const reference = command.input?.SecretId;
-      if (!reference) {
-        throw Object.assign(new Error('not found'), { name: 'ResourceNotFoundException' });
-      }
-      switch (reference) {
-        case SESSION_SECRET_REF:
-          return { SecretString: SESSION_SECRET };
-        case VOTE_SECRET_REF:
-          return { SecretString: VOTE_SECRET };
-        case TURNSTILE_SECRET_REF:
-          return { SecretString: 'turnstile-secret-value' };
-        case ORIGIN_VERIFY_HEADER_REF:
-          return { SecretString: ORIGIN_VERIFY_HEADER };
-        case LOG_IP_HASH_SALT_REF:
-          return { SecretString: LOG_IP_HASH_SALT };
-        default:
-          throw Object.assign(new Error('not found'), { name: 'ResourceNotFoundException' });
-      }
-    });
+    const ssmSend = vi.fn(async (command: { input?: { Name?: string } }) =>
+      readReferenceFixture(command.input?.Name, true),
+    );
 
     await loadAwsRuntimeConfigReferences({
       profile: activeTargetProfile,
       env: targetEnv(),
       ssmClient: { send: ssmSend },
-      secretsManagerClient: { send: secretsSend },
     });
     applyTargetProcessEnv();
 
@@ -337,42 +309,43 @@ describe('awsRuntimeConfigReferenceResolver', () => {
     expect(verifySessionCapabilityToken(token, SESSION_SECRET, { sessionId, nowMs }).ok).toBe(true);
     expect(() => encryptVoteSecret('0x' + '1'.repeat(64))).not.toThrow();
     expect(ssmSend).toHaveBeenCalledWith(
-      expect.objectContaining({ input: { Name: SESSION_TTL_REF, WithDecryption: true } }),
+      expect.objectContaining({ input: { Name: SESSION_TTL_REF, WithDecryption: false } }),
     );
-    expect(ssmSend).not.toHaveBeenCalledWith(
+    expect(ssmSend).toHaveBeenCalledWith(
       expect.objectContaining({ input: { Name: SESSION_SECRET_REF, WithDecryption: true } }),
     );
-    expect(secretsSend).toHaveBeenCalledWith(expect.objectContaining({ input: { SecretId: SESSION_SECRET_REF } }));
   });
 
-  it('does not satisfy a foundation Secrets Manager secret ref from a colliding SSM parameter', async () => {
-    const ssmSend = vi.fn(async (command: { input?: { Name?: string } }) => {
-      await Promise.resolve();
-      if (command.input?.Name === SESSION_SECRET_REF) {
-        return { Parameter: { Value: 'stale-ssm-session-secret' } };
-      }
-      if (command.input?.Name === SESSION_TTL_REF) {
-        return { Parameter: { Value: '120' } };
-      }
-      throw Object.assign(new Error('not found'), { name: 'ParameterNotFound' });
-    });
-    const secretsSend = vi.fn(async () => {
-      await Promise.resolve();
-      throw Object.assign(new Error('not found'), { name: 'ResourceNotFoundException' });
-    });
-
+  it.each([
+    ['wrong type', () => parameter(LOG_IP_HASH_SALT_REF, LOG_IP_HASH_SALT, 'String')],
+    ['wrong target', () => parameter(LOG_IP_HASH_SALT_REF.replace('develop', 'main'), LOG_IP_HASH_SALT)],
+    [
+      'wrong account',
+      () => ({ Parameter: { ...parameter(LOG_IP_HASH_SALT_REF, LOG_IP_HASH_SALT).Parameter, ARN: 'untrusted' } }),
+    ],
+    [
+      'missing',
+      () => {
+        throw new Error('ParameterNotFound');
+      },
+    ],
+    [
+      'access denied',
+      () => {
+        throw new Error('AccessDenied');
+      },
+    ],
+  ] as const)('rejects a salt read with %s', async (_label, response) => {
+    const env = targetEnv();
+    delete env['LOG_IP_HASH_SALT'];
     await expect(
-      loadAwsRuntimeConfigReferences({
+      loadAwsRuntimeConfigReferencesForEntrypoint('ops_ledger_writer', {
         profile: activeTargetProfile,
-        env: targetEnv(),
-        ssmClient: { send: ssmSend },
-        secretsManagerClient: { send: secretsSend },
+        env,
+        ssmClient: { send: async () => response() },
       }),
-    ).rejects.toThrow(`${SESSION_SECRET_REF} was not found in Secrets Manager.`);
-    expect(ssmSend).not.toHaveBeenCalledWith(
-      expect.objectContaining({ input: { Name: SESSION_SECRET_REF, WithDecryption: true } }),
-    );
-    expect(secretsSend).toHaveBeenCalledWith(expect.objectContaining({ input: { SecretId: SESSION_SECRET_REF } }));
+    ).rejects.toThrow();
+    expect(env['LOG_IP_HASH_SALT']).toBeUndefined();
   });
 
   it.each(nonTurnstileEntrypoints)(
@@ -382,9 +355,9 @@ describe('awsRuntimeConfigReferenceResolver', () => {
         ...targetEnv(),
         TURNSTILE_SECRET_KEY_REF: '/stark-ballot-simulator/stark-dev/develop/app/secrets/missing-turnstile-secret',
       };
-      const send = vi.fn(async (command: { input?: { Name?: string; SecretId?: string } }) => {
+      const send = vi.fn(async (command: { input?: { Name?: string } }) => {
         await Promise.resolve();
-        return readReferenceFixture(command.input?.Name ?? command.input?.SecretId);
+        return readReferenceFixture(command.input?.Name);
       });
 
       await expect(
@@ -392,11 +365,10 @@ describe('awsRuntimeConfigReferenceResolver', () => {
           profile: activeTargetProfile,
           env,
           ssmClient: { send },
-          secretsManagerClient: { send },
         }),
       ).resolves.toBeUndefined();
       expect(send).not.toHaveBeenCalledWith(
-        expect.objectContaining({ input: { Name: env['TURNSTILE_SECRET_KEY_REF'] } }),
+        expect.objectContaining({ input: { Name: env['TURNSTILE_SECRET_KEY_REF'], WithDecryption: true } }),
       );
       expect(env['LOG_IP_HASH_SALT']).toBe(LOG_IP_HASH_SALT);
       expect(env['EXPECTED_ORIGIN_VERIFY_HEADER']).toBe(ORIGIN_VERIFY_HEADER);
@@ -408,24 +380,19 @@ describe('awsRuntimeConfigReferenceResolver', () => {
       ...targetEnv(),
       TURNSTILE_SECRET_KEY_REF: '/stark-ballot-simulator/stark-dev/develop/app/secrets/missing-turnstile-secret',
     };
-    const send = vi.fn(async (command: { input?: { SecretId?: string } }) => {
-      await Promise.resolve();
-      if (command.input?.SecretId === LOG_IP_HASH_SALT_REF) {
-        return { SecretString: LOG_IP_HASH_SALT };
-      }
-      throw Object.assign(new Error('not found'), { name: 'ResourceNotFoundException' });
-    });
+    const send = vi.fn(async (command: { input?: { Name?: string } }) => readReferenceFixture(command.input?.Name));
 
     await expect(
       loadAwsRuntimeConfigReferencesForEntrypoint('ops_ledger_writer', {
         profile: activeTargetProfile,
         env,
         ssmClient: { send },
-        secretsManagerClient: { send },
       }),
     ).resolves.toBeUndefined();
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ input: { SecretId: LOG_IP_HASH_SALT_REF } }));
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ input: { Name: LOG_IP_HASH_SALT_REF, WithDecryption: true } }),
+    );
     expect(env['LOG_IP_HASH_SALT']).toBe(LOG_IP_HASH_SALT);
   });
 
@@ -434,9 +401,9 @@ describe('awsRuntimeConfigReferenceResolver', () => {
       ...targetEnv(),
       TURNSTILE_SECRET_KEY_REF: '/stark-ballot-simulator/stark-dev/develop/app/secrets/missing-turnstile-secret',
     };
-    const send = vi.fn(async (command: { input?: { Name?: string; SecretId?: string } }) => {
+    const send = vi.fn(async (command: { input?: { Name?: string } }) => {
       await Promise.resolve();
-      return readReferenceFixture(command.input?.Name ?? command.input?.SecretId);
+      return readReferenceFixture(command.input?.Name);
     });
 
     const invalidNameCollector = {
@@ -446,7 +413,6 @@ describe('awsRuntimeConfigReferenceResolver', () => {
       profile: activeTargetProfile,
       env,
       ssmClient: { send },
-      secretsManagerClient: { send },
       invalidNameCollector,
     }).catch((error: unknown) => error);
 
@@ -467,19 +433,12 @@ describe('awsRuntimeConfigReferenceResolver', () => {
       ...targetEnv(),
       RUNTIME_PROFILE: 'local-demo',
     };
-    const send = vi.fn(async (command: { input?: { SecretId?: string } }) => {
-      await Promise.resolve();
-      if (command.input?.SecretId === LOG_IP_HASH_SALT_REF) {
-        return { SecretString: LOG_IP_HASH_SALT };
-      }
-      throw Object.assign(new Error('not found'), { name: 'ResourceNotFoundException' });
-    });
+    const send = vi.fn(async (command: { input?: { Name?: string } }) => readReferenceFixture(command.input?.Name));
 
     await ensureAwsRuntimeConfigReferencesLoaded('ops_ledger_writer', {
       profile,
       env,
       ssmClient: { send },
-      secretsManagerClient: { send },
     });
 
     expect(send).toHaveBeenCalledTimes(1);
@@ -493,7 +452,6 @@ describe('awsRuntimeConfigReferenceResolver', () => {
       profile: localProfile,
       env: targetEnv(),
       ssmClient: { send },
-      secretsManagerClient: { send },
     });
 
     expect(send).not.toHaveBeenCalled();

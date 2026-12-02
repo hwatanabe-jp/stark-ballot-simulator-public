@@ -2,33 +2,27 @@ import { API_ROUTES } from '@stark-ballot/api-contract/routes';
 import {
   type VerificationObservationRequest,
   type VerificationObservationResponse,
-  type VerificationResource,
   type VerificationResourceQuery,
   type VerificationRunResponse,
 } from '@stark-ballot/api-contract/schemas/verification';
 import {
   ApiClientContractError,
+  ApiClientError,
   buildPathSessionHeaders,
   requestJsonRoute,
   type ApiClientRequestOptions,
   type ApiSessionIdentity,
 } from './client';
 
-function corruptVerificationResource(finalizationId: string, message: string): VerificationResource {
-  return {
-    availability: 'corrupt',
-    finalizationId,
-    reason: 'invalid_artifact',
-    message,
-  };
-}
+import { VerificationReadFailure, type VerificationReadResult } from './verification-read';
+import { readStandardApiErrorCode, readStandardApiErrorMessage } from './responseAdmission';
 
 export async function getVerification(
   identity: ApiSessionIdentity,
   finalizationId: string,
   query: VerificationResourceQuery = {},
   options: ApiClientRequestOptions = {},
-): Promise<VerificationResource> {
+): Promise<VerificationReadResult> {
   try {
     const result = await requestJsonRoute(
       API_ROUTES.verification,
@@ -41,12 +35,27 @@ export async function getVerification(
       options,
     );
     if (result.body.data.finalizationId !== finalizationId) {
-      return corruptVerificationResource(finalizationId, 'Verification response finalization identity mismatch');
+      return new VerificationReadFailure(
+        'corrupt',
+        finalizationId,
+        'Verification response finalization identity mismatch',
+        result.status,
+      );
     }
     return result.body.data;
   } catch (error) {
     if (error instanceof ApiClientContractError) {
-      return corruptVerificationResource(finalizationId, error.message);
+      return new VerificationReadFailure('corrupt', finalizationId, error.message, 200);
+    }
+    if (error instanceof ApiClientError) {
+      const code = readStandardApiErrorCode(error.responseBody);
+      const message = readStandardApiErrorMessage(error.responseBody) ?? error.message;
+      if (error.status === 404 && code === 'VERIFICATION_NOT_FOUND') {
+        return new VerificationReadFailure('unavailable', finalizationId, message, error.status);
+      }
+      if (error.status === 500 && code === 'INVALID_FINALIZATION_ARTIFACT') {
+        return new VerificationReadFailure('corrupt', finalizationId, message, error.status);
+      }
     }
     throw error;
   }

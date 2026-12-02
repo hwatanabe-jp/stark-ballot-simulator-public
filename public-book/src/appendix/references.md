@@ -6,8 +6,8 @@
 "End-to-end verifiability," arXiv:1504.03778, 2015.
 <https://arxiv.org/abs/1504.03778>
 
-E2E 検証可能投票の基本モデル（Cast-as-Intended / Recorded-as-Cast / Counted-as-Recorded）を定義した文献です。
-本システムの 4 段階検証モデルは、このフレームワークと同じ構造を採用しています。
+E2E 検証可能投票の基本モデル（Cast As Intended / Recorded As Cast / Tallied As Recorded）を定義した文献です。
+本システムの検証モデルは、この三段階（三つ目を Counted-as-Recorded と呼ぶ）に、STARK の検証を第四段階として加えています。
 
 **[2]** M. Harrison, T. Haines.
 "On the Applicability of STARKs to Counted-as-Collected Verification in Existing Homomorphic E-Voting Systems,"

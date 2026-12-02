@@ -123,7 +123,7 @@ function safeParseSession(): SessionData | null {
   }
 
   const storedData = localStorage.getItem(SESSION_STORAGE_KEY);
-  if (!storedData) {
+  if (storedData === null) {
     return null;
   }
 

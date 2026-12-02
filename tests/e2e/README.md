@@ -13,9 +13,9 @@
 - `a11y.spec.ts`
   `@axe` タグ付きのアクセシビリティ smoke です。対象は `/vote`, `/aggregate`, `/privacy`, `/terms` です。
 - `legal-pages.spec.ts`
-  `/privacy` と `/terms` の UI 表示・導線・言語切替を確認します。
+  `/privacy` と `/terms` の表示とホームへの導線を確認します。言語切替は `/privacy` で確認します。
 - `knowledge-panel.spec.ts`
-  解説グループの開閉、キーボードフォーカス、狭幅への変更後も開閉状態が保たれることを確認します。通常時と動きを減らす設定の両方で、登場・開閉アニメーションがないことを検証します。
+  キーボードでの開閉とフォーカス、狭幅での状態保持を確認します。通常時と動きを減らす設定の両方で、開き直した時点のパネル内のアニメーション数が 0 であることを確認します。
 - `voting-performance.spec.ts`
   `@benchmark` タグ付きの性能測定です。通常の suite から除外し、`PLAYWRIGHT_BENCHMARK=1 pnpm test:e2e --grep @benchmark` で明示実行します。
 
@@ -63,15 +63,14 @@ pnpm test:e2e --debug
 env -u NO_COLOR pnpm exec playwright show-report .tmp/playwright/report
 ```
 
-実証明の確認には CLI と develop pipeline を使います。
+`test:cli:real-dev` は Rust zkVM で開発用の擬似レシートを生成します。S0 の実証明は `test:cli:real-prod:s0` または develop pipeline の Smoke で確認します。
 
 ```bash
 pnpm test:cli:real-dev
 pnpm test:cli:real-prod:s0
 ```
 
-ローカルの `pnpm ci:verify` は `pnpm test:e2e` を一度実行し、axe と mock の
-全ケースで frontend build と test server を共有します。個別の selector command も利用できます。
+ローカルの `pnpm ci:verify` は axe と mock E2E の両方を実行します。
 
 ## CI の現状
 
@@ -85,7 +84,7 @@ pnpm test:cli:real-prod:s0
 - active project は `chromium` のみです。
 - `workers` は `1` 固定です。`fullyParallel: true` は定義されていますが、現行設定では実質直列実行です。
 - failure 時は Playwright 標準の screenshot / video が残ります。trace は `trace: 'on-first-retry'` のため、retry が走ったケースで残ります。
-- server は Playwright の `webServer` が専用ポート `3100` で起動・終了し、既存 server は再利用しません。`pnpm dev` でブラウザデモを開くときは、Vite が表示する URL（既定は `http://localhost:5173`）を使います。
+- Playwright の `webServer` は専用ポート `3100` で server を起動・終了し、既存 server は再利用しません。ブラウザデモは `pnpm dev` が表示する URL（既定は `http://127.0.0.1:5173/`）で開きます。
 - 画面の準備完了は URL と対象要素の表示・操作可能状態で待機します。
 - benchmark command は `PLAYWRIGHT_BENCHMARK=1` で専用 spec を有効化し、`@benchmark` のみ選択します。測定値を JSON attachment として保存します。
 
@@ -194,6 +193,6 @@ page.locator('text=/Tamper.*YES|Tamper.*NO|改ざん.*あり|改ざん.*なし/i
 ## 出力物
 
 - HTML report: `.tmp/playwright/report/index.html`
-- JSON report: `.tmp/playwright/results/results.json`
+- JSON report: `.tmp/playwright/results/results.json`（benchmark 実行時は `voting-performance.json` の内容を埋め込み）
 - manual failure screenshot (`voting-flow.spec.ts`): `.tmp/playwright/results/<test-attempt>/failure.png`
-- trace / video / Playwright attachments: `.tmp/playwright/results/` 配下のテスト・試行ごとのディレクトリ
+- trace / video: `.tmp/playwright/results/` 配下のテスト・試行ごとのディレクトリ

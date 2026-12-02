@@ -1,8 +1,8 @@
 /**
  * RFC 6962-inspired / CT-style Merkle Tree implementation.
  *
- * Follows the RFC 6962 Certificate Transparency tree shape and proof
- * algorithms, with an application-specific leaf domain tag.
+ * Uses the RFC 6962 tree shape and proof node order, with an application-specific
+ * leaf domain tag and consistency proof encoding for a one-leaf prefix.
  *
  * Key features:
  * - CT-style MTH function for computing Merkle tree roots
@@ -242,14 +242,15 @@ export class RFC6962MerkleTree {
       return b ? [] : [this.mthRange(start, size)];
     }
 
-    // Special case for 1→2: Return raw leaf, not MTH
-    // According to RFC 6962, the consistency proof for 1→2 contains the raw second leaf
+    // RFC 6962 §2.1.2 places MTH([second leaf]) first when extending a one-leaf prefix.
+    // Our wire format carries that leaf’s 32 bytes here. The verifier applies the tagged
+    // leaf hash, then combines the sibling subtree hashes in RFC order.
     if (m === 1 && n === 2 && b) {
       const leaf = this.leaves[start + 1];
       if (!leaf) {
         throw new Error('Missing leaf for 1→2 consistency proof');
       }
-      return [leaf]; // Return raw leaf1, not MTH(leaf1)
+      return [leaf];
     }
 
     // Find k = largest power of 2 < n

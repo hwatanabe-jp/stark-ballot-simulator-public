@@ -3,14 +3,14 @@ data "aws_iam_policy_document" "target_lambda_runtime_references" {
     sid    = "ReadTargetRuntimeReferences"
     effect = "Allow"
 
-    actions = [
-      "ssm:GetParameter",
-      "secretsmanager:GetSecretValue",
+    actions = ["ssm:GetParameter"]
+    resources = [
+      local.runtime_parameter_arns.SESSION_CAPABILITY_SECRET_REF,
+      local.runtime_parameter_arns.VOTE_SECRET_ENCRYPTION_KEY_REF,
+      local.runtime_parameter_arns.SESSION_CAPABILITY_TTL_SECONDS_REF,
+      local.runtime_parameter_arns.EXPECTED_ORIGIN_VERIFY_HEADER_REF,
+      local.runtime_parameter_arns.LOG_IP_HASH_SALT_REF,
     ]
-    resources = concat(
-      local.runtime_reference_ssm_parameter_arns,
-      local.runtime_reference_secrets_manager_arns,
-    )
   }
 }
 
@@ -18,8 +18,8 @@ data "aws_iam_policy_document" "target_lambda_observability_runtime" {
   statement {
     sid       = "ReadLogHashSalt"
     effect    = "Allow"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [local.log_ip_hash_salt_secret_arn]
+    actions   = ["ssm:GetParameter"]
+    resources = [local.runtime_parameter_arns.LOG_IP_HASH_SALT_REF]
   }
 }
 
@@ -134,6 +134,12 @@ data "aws_iam_policy_document" "target_lambda_public_api" {
     data.aws_iam_policy_document.target_lambda_store_runtime.json,
     data.aws_iam_policy_document.target_lambda_logs["public_api"].json,
   ]
+
+  statement {
+    sid       = "ReadTurnstileParameter"
+    actions   = ["ssm:GetParameter"]
+    resources = [local.runtime_parameter_arns.TURNSTILE_SECRET_KEY_REF]
+  }
 
   statement {
     sid       = "UseSessionConditionChecks"

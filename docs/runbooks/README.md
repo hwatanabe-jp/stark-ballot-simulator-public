@@ -23,7 +23,7 @@ Related public references:
 - [Verification implementation](../verification/README.md) is the authority
   for verification semantics and the public/private artifact contract.
 
-The AWS commands in these runbooks remain scoped to `stark-dev/develop`.
+These runbooks cover incident diagnosis on both develop and main.
 Production `stark-prod/main` requires its own target-bound operator procedure
 and separate authorization. Historical migration or legacy material is not an
 operational authority for the current runtime.

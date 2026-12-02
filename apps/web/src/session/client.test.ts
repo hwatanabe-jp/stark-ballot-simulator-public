@@ -30,7 +30,7 @@ const RANDOM_VALUE = `0x${'d'.repeat(64)}`;
 const localStorageMock = (() => {
   let store: Record<string, string> = {};
   return {
-    getItem: (key: string) => store[key] || null,
+    getItem: (key: string) => store[key] ?? null,
     setItem: (key: string, value: string) => {
       store[key] = value;
     },
@@ -238,6 +238,17 @@ describe('Session Management', () => {
       expect(getSessionData()).toBeNull();
       expect(localStorageMock.getItem('starkBallotSession')).toBeNull();
       expect(localStorageMock.getItem('stark-ballot-knowledge')).toBeNull();
+    });
+
+    it('clears an empty stored session together with its knowledge and tab lock', () => {
+      initializeTestSession('session-a', 'capability-a');
+      localStorageMock.setItem('stark-ballot-knowledge', JSON.stringify({ sessionId: 'session-a' }));
+      localStorageMock.setItem('starkBallotSession', '');
+
+      expect(getSessionData()).toBeNull();
+      expect(localStorageMock.getItem('starkBallotSession')).toBeNull();
+      expect(localStorageMock.getItem('stark-ballot-knowledge')).toBeNull();
+      expect(window.sessionStorage.getItem('starkBallotSessionLock')).toBeNull();
     });
 
     it('does not read retired generation fields as aliases', () => {
@@ -473,12 +484,16 @@ describe('Session Management', () => {
     it('treats a missing localStorage session with a stale tab lock as replaced', () => {
       initializeTestSession('session-a', 'capability-a');
       const expectedIdentity = captureSessionIdentity(getSessionData());
+      const knowledge = JSON.stringify({ sessionId: 'session-a' });
+      localStorageMock.setItem('stark-ballot-knowledge', knowledge);
 
       localStorageMock.removeItem('starkBallotSession');
 
       expect(getSessionDataForIdentity(expectedIdentity)).toBeNull();
       expect(isSessionReplaced()).toBe(true);
       expect(isSessionReplacedForIdentity(expectedIdentity)).toBe(true);
+      expect(localStorageMock.getItem('stark-ballot-knowledge')).toBe(knowledge);
+      expect(window.sessionStorage.getItem('starkBallotSessionLock')).toBe(JSON.stringify(expectedIdentity));
     });
   });
 });

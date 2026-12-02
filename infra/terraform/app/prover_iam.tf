@@ -1,7 +1,3 @@
-data "aws_secretsmanager_secret" "prover_log_hash_salt" {
-  name = local.runtime_reference_names.LOG_IP_HASH_SALT_REF
-}
-
 resource "aws_iam_role" "prover" {
   name                 = "${local.name_prefix}-prover-function"
   permissions_boundary = "arn:aws:iam::${var.aws_account_id}:policy/sbs-${var.account_alias}-${var.deployment_environment}-runtime"
@@ -16,8 +12,8 @@ data "aws_iam_policy_document" "prover" {
   }
 
   statement {
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [data.aws_secretsmanager_secret.prover_log_hash_salt.arn]
+    actions   = ["ssm:GetParameter"]
+    resources = [local.runtime_parameter_arns.LOG_IP_HASH_SALT_REF]
   }
 
   statement {

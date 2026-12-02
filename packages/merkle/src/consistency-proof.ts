@@ -1,8 +1,8 @@
 /**
- * RFC 6962 consistency proof shape used by the canonical bulletin-board path.
+ * Bulletin-board consistency proof. A one-to-two-leaf extension carries the raw second commitment.
  *
  * `oldSubtreeHashes` and `appendSubtreeHashes` are optional public diagnostic
- * metadata. RFC 6962 verification depends only on `proofNodes`.
+ * metadata. The verifier uses `proofNodes` with the expected tree sizes and roots.
  */
 
 /**

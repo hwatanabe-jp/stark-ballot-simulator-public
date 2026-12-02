@@ -12,14 +12,14 @@ completion matrix below to select the checks required for a change.
 | Real host contract smoke          | Local real zkVM with `RISC0_DEV_MODE=1` fake receipts  | Medium                                  | `pnpm test:cli:real-dev`                              |
 | Production proof smoke            | Local real zkVM production proof, S0 only              | High; expect minutes                    | `pnpm test:cli:real-prod:s0`                          |
 | Full production proof matrix      | Local real zkVM, 5 choices × 6 scenarios               | Very high; 30 production proofs         | [Five-choice matrix](#local-cli-flows)                |
-| Operator-gated develop acceptance | Live develop, production STARK evidence                | Very high; AWS/operator access required | `pnpm exec tsx scripts/tests/develop-gated-smoke.ts`  |
+| Operator-gated develop HTTP smoke | Live develop, production STARK evidence                | Very high; AWS/operator access required | `pnpm exec tsx scripts/tests/develop-gated-smoke.ts`  |
 | Prover image posture              | Deployment image, no real proof                        | Medium                                  | `scripts/tests/prover-container-smoke.sh <image-uri>` |
 | Prover entrypoint contract        | Local/CI shell harness with stubbed host and AWS calls | Medium                                  | `pnpm test:entrypoint-bundle`                         |
 | Script regression coverage        | Local Vitest                                           | Low                                     | `pnpm vitest run scripts/tests`                       |
 
-Use the lightest row that proves the change. Development-mode receipts are not production STARK proofs,
-and the live develop acceptance and production-proof rows are intentionally outside the default local or
-CI gate.
+Use the lightest row that proves the change. Development-mode receipts are not production STARK proofs.
+Live acceptance and production proofs run outside default local and CI gates. Develop acceptance also
+requires matching probe request IDs to Gateway access logs.
 
 ## Retained test value
 
@@ -86,9 +86,8 @@ Fallow dead-code and dependency gate. See the
 
 Placement does not select a runtime profile or authorize an expensive run.
 Real zkVM E2E, production proofs, benchmarks, and live acceptance retain their
-explicit commands and prerequisites. The tooling tests compare current files with actual compiler and runner
-discovery. They reject missing or duplicate ownership without retaining a file
-list or requiring updates when tests are added, removed, or moved.
+explicit commands and prerequisites. Tooling checks compiler and runner discovery for missing or duplicate
+ownership. If `e2e-zkvm.test.ts` moves, update its path in `vitest.zkvm.config.ts`.
 
 ## Focused Vitest Runs
 
@@ -121,17 +120,15 @@ read fixtures, configuration, or source text through the filesystem may need
 an explicit file/project selection; these shortcuts do not replace
 `pnpm test:run` or the complete root gates. Package-local test commands pass
 the root configuration explicitly, because Vitest 5 resolves it from the invocation
-directory. `pnpm test:public` selects apps, packages, and the public
-safety tests in a single Vitest invocation.
+directory. `pnpm test:public` runs Vitest once over `apps`, `packages`, and `scripts/security`,
+including private tests in the source checkout.
 
 ### Runtime isolation and performance
 
-The default suite uses one named project per workspace plus repository tooling
-and infrastructure projects. Vitest 5 shares the root Vite server across these
-inline projects and persists transformed modules with `fsModuleCache`, reducing
-repeated transformation within and between runs. Test files remain isolated;
-only the web project starts jsdom and loads browser setup. Mock call history is
-cleared before each test by Vitest's default `clearMocks` behavior.
+The default suite has one project per package in `apps/*` and `packages/*`, one for `scripts`,
+plus `repo:tooling` and `repo:infra`. Vitest 5 shares the root Vite server and uses `fsModuleCache`
+to reuse transforms within and between runs. Files stay isolated. Only the web project uses jsdom
+and browser setup. Vitest's default `clearMocks` clears mock call history before each test.
 
 Apps and libraries use the measured faster `threads` pool. Repository scripts,
 infrastructure, and tooling use `forks`: their subprocess and filesystem-heavy
@@ -146,7 +143,7 @@ selected tests several times; use a focused project when investigating a
 slow area. Review its isolation and environment tradeoffs before changing
 the configuration. The file-system transform cache lives in `node_modules`;
 clear it when changing a transform plugin that reads undeclared external
-inputs. Reporter output uses the ignored `.vitest/` directory.
+inputs. The default reporter writes to the terminal. File reporters can use `.vitest/` (ignored) or an explicit path.
 
 Measure candidate configurations sequentially with the same test selection,
 worker count, isolation, and cache conditions. Compare several repetitions and
@@ -250,28 +247,25 @@ Set `STARK_BALLOT_GATED_SMOKE_SCENARIOS=S0,S1,S2,S3,S4,S5` to exercise the full 
 configured matrix fails closed unless it includes `S0`, at least one of `S1`/`S3`/`S5`, and at least one
 of `S2`/`S4`.
 
-For every scenario, the runner:
+Before the probes, the validation package checks the exact shape of `public/imageId-mapping.json`
+and resolves the expected ImageID once for the supported method. For every scenario, the runner:
 
-- resolves the independent expected ImageID from the supported method entry in
-  `public/imageId-mapping.json` and compares the API ImageID projections with it; the mapping is exact-admitted by
-  the validation owner before any field is read
-- explicitly starts
-  `POST /api/sessions/:sessionId/finalizations/:finalizationId/verification` with the strict empty
-  body, requires newly queued durable AWS verification work, and polls
-  `GET /api/sessions/:sessionId/finalizations/:finalizationId/verification` to success
+- compares the API ImageID projections with that value
+- sends `{}` to `POST /api/sessions/:sessionId/finalizations/:finalizationId/verification` and requires AWS to queue new durable verification work
+- polls `GET /api/sessions/:sessionId/finalizations/:finalizationId/verification?include=journal` until verification succeeds,
+  requiring the journal in each response
 - requires every server-projected cast-as-intended check to remain `not_run`; it evaluates those checks
-  locally from the retained vote opening and fresh receipt fields, merges the local results with the
+  locally from the retained vote opening and fresh receipt fields, compares the cast record retained from
+  the vote response with that receipt, merges the local results with the
   grouped `verification.checks`, and only then derives the overall verdict through the shared
   presentation policy
 - checks wrong-capability rejection on the authenticated bundle and report endpoints
 - downloads the public bundle, rejects `input.json`, `verification.json`, `included-bitmap.json`, and
-  `seen-bitmap.json`, and validates the bundled `receipt.json` when present before using it for
-  client-side receipt verification
+  `seen-bitmap.json`, and parses `receipt.json` as non-null JSON when present
 - exact-admits the protected report with the verification owner before validating its execution-bound response
   metadata, status, expected and receipt ImageIDs, production-mode marker, and empty error result
-- requires STARK receipt verification to succeed for every educational scenario, while the merged
-  overall verdict must be `fully_verified` only for S0 and fail closed for every configured tamper
-  scenario
+- requires the deployed verifier to accept the STARK receipt in every scenario. The merged verdict
+  must be `fully_verified` for S0 and fail closed for every configured tamper scenario
 
 Obtain short-lived signed-cookie values through the approved KMS-backed
 procedure in the private operator documentation.
@@ -339,10 +333,10 @@ checks including a changed close timestamp and duplicate vote indices. The latte
 `pnpm tsx`. See the [runtime lifecycle](../../infra/docker/REVIEW.md#invocation-lifecycle).
 
 Interruption cases cover TERM/INT forwarding, exits 143/130, the `infrastructure_interruption`
-marker and summary, bounded killing of an uncooperative host and signals after durable publication.
-An immediate host exit 137 remains a `prover_execution` failure.
+marker and summary, and bounded killing of an uncooperative host. TERM during the final upload is
+deferred until publication is marked complete. An immediate host exit 137 remains a `prover_execution` failure.
 
-Install the pinned Rust toolchain and Cargo, Node/pnpm dependencies, jq, Python 3, unzip and GNU
+Install the pinned Rust toolchain and Cargo, Node/pnpm dependencies, jq, Python 3, zip, unzip and GNU
 Coreutils `timeout` and `env` on the proof host's search path for signal forwarding.
 Core Checks selects both GNU tools on its runner. On Ubuntu systems that resolve the
 system commands through uutils and provide `gnutimeout` and `gnuenv`, run from the
@@ -394,8 +388,8 @@ pnpm tsx scripts/tests/generate-rfc6962-golden-vectors.ts
 
 It writes `zkvm/contract-core/testdata/rfc6962-ts-golden-vectors.json`.
 `scripts/tests/rfc6962-golden-vectors.ts` builds the deterministic cases, Vitest covers them, and Rust
-tests in `zkvm/contract-core/src/inclusion_proof.rs` consume the fixture for cross-language RFC 6962
-compatibility.
+tests in `zkvm/contract-core/src/inclusion_proof.rs` consume the fixture, so the TypeScript and Rust
+implementations stay in agreement.
 
 ### Bitmap golden-vector generator
 
@@ -422,7 +416,7 @@ pnpm tsx scripts/tests/tamper-stark-proof.ts SINGLE_VALUE_CHANGE
 Supported modes are `SINGLE_BIT_FLIP`, `SINGLE_VALUE_CHANGE`, `MULTIPLE_VALUES`, and `ZERO_OUT_RANGE`.
 The script reads `zkvm/test-data/test-fixture-valid-receipt.json` and writes
 `zkvm/test-data/test-fixture-tampered-stark-receipt.json`. Generate a real receipt first with
-`make -C verifier-service test-tamper`.
+`make -C verifier-service refresh-fixture-receipt`.
 
 ## Benchmarks
 

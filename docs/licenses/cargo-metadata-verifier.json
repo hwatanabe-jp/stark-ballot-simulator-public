@@ -2955,8 +2955,8 @@
     },
     {
       "name": "arrayvec",
-      "version": "0.7.8",
-      "id": "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.8",
+      "version": "0.7.9",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.9",
       "license": "MIT OR Apache-2.0",
       "license_file": null,
       "description": "A vector with fixed capacity, backed by an array (it can be stored on the stack too). Implements fixed capacity ArrayVec and ArrayString.",
@@ -3040,7 +3040,7 @@
           "kind": ["lib"],
           "crate_types": ["lib"],
           "name": "arrayvec",
-          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.8/src/lib.rs",
+          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.9/src/lib.rs",
           "edition": "2018",
           "doc": true,
           "doctest": true,
@@ -3050,7 +3050,7 @@
           "kind": ["test"],
           "crate_types": ["bin"],
           "name": "borsh",
-          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.8/tests/borsh.rs",
+          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.9/tests/borsh.rs",
           "edition": "2018",
           "doc": false,
           "doctest": false,
@@ -3060,7 +3060,7 @@
           "kind": ["test"],
           "crate_types": ["bin"],
           "name": "serde",
-          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.8/tests/serde.rs",
+          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.9/tests/serde.rs",
           "edition": "2018",
           "doc": false,
           "doctest": false,
@@ -3070,7 +3070,7 @@
           "kind": ["test"],
           "crate_types": ["bin"],
           "name": "tests",
-          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.8/tests/tests.rs",
+          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.9/tests/tests.rs",
           "edition": "2018",
           "doc": false,
           "doctest": false,
@@ -3080,7 +3080,17 @@
           "kind": ["bench"],
           "crate_types": ["bin"],
           "name": "arraystring",
-          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.8/benches/arraystring.rs",
+          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.9/benches/arraystring.rs",
+          "edition": "2018",
+          "doc": false,
+          "doctest": false,
+          "test": false
+        },
+        {
+          "kind": ["bench"],
+          "crate_types": ["bin"],
+          "name": "clone",
+          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.9/benches/clone.rs",
           "edition": "2018",
           "doc": false,
           "doctest": false,
@@ -3090,7 +3100,7 @@
           "kind": ["bench"],
           "crate_types": ["bin"],
           "name": "extend",
-          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.8/benches/extend.rs",
+          "src_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.9/benches/extend.rs",
           "edition": "2018",
           "doc": false,
           "doctest": false,
@@ -3104,7 +3114,7 @@
         "std": [],
         "zeroize": ["dep:zeroize"]
       },
-      "manifest_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.8/Cargo.toml",
+      "manifest_path": "<CARGO_HOME>/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.9/Cargo.toml",
       "metadata": {
         "docs": {
           "rs": {
@@ -35136,7 +35146,7 @@
           "registry+https://github.com/rust-lang/crates.io-index#ark-ff-macros@0.5.0",
           "registry+https://github.com/rust-lang/crates.io-index#ark-serialize@0.5.0",
           "registry+https://github.com/rust-lang/crates.io-index#ark-std@0.5.0",
-          "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.8",
+          "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.9",
           "registry+https://github.com/rust-lang/crates.io-index#digest@0.10.7",
           "registry+https://github.com/rust-lang/crates.io-index#educe@0.6.0",
           "registry+https://github.com/rust-lang/crates.io-index#itertools@0.13.0",
@@ -35188,7 +35198,7 @@
           },
           {
             "name": "arrayvec",
-            "pkg": "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.8",
+            "pkg": "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.9",
             "dep_kinds": [
               {
                 "kind": null,
@@ -35696,7 +35706,7 @@
         "dependencies": [
           "registry+https://github.com/rust-lang/crates.io-index#ark-serialize-derive@0.5.0",
           "registry+https://github.com/rust-lang/crates.io-index#ark-std@0.5.0",
-          "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.8",
+          "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.9",
           "registry+https://github.com/rust-lang/crates.io-index#digest@0.10.7",
           "registry+https://github.com/rust-lang/crates.io-index#num-bigint@0.4.8"
         ],
@@ -35723,7 +35733,7 @@
           },
           {
             "name": "arrayvec",
-            "pkg": "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.8",
+            "pkg": "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.9",
             "dep_kinds": [
               {
                 "kind": null,
@@ -35878,7 +35888,7 @@
         "features": ["std"]
       },
       {
-        "id": "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.8",
+        "id": "registry+https://github.com/rust-lang/crates.io-index#arrayvec@0.7.9",
         "dependencies": [],
         "deps": [],
         "features": []

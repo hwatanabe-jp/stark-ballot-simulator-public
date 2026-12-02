@@ -1,3 +1,5 @@
+import hostJournal from '../../../zkvm/contract-core/testdata/current-journal-host-json-sentinel.json';
+import { parseHostZkVMOutput } from '@stark-ballot/zkvm-contract/zkvm/host-io';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -7,6 +9,7 @@ import { PassThrough } from 'node:stream';
 import {
   VERIFIER_STDERR_CAPTURE_LIMIT_BYTES,
   VerifierServiceExecutionError,
+  verifyBundleJournal,
   invokeVerifierService,
   type SpawnImpl,
 } from './verifier-service-client';
@@ -52,7 +55,7 @@ describe('verifier-service-client', () => {
     { name: 'rejects unknown exit 4 with success', exitCode: 4, reportStatus: 'success', expected: 'reject' },
   ] as const satisfies readonly ProtocolCase[];
 
-  const createMockChild = (): ChildProcessWithoutNullStreams => {
+  const createMockChild = (): ChildProcessWithoutNullStreams & { stdin: PassThrough } => {
     const stdin = new PassThrough();
     const stdout = new PassThrough();
     const stderr = new PassThrough();
@@ -79,6 +82,7 @@ describe('verifier-service-client', () => {
     });
   };
 
+  const expectedJournal = parseHostZkVMOutput(hostJournal);
   const IMAGE_ID = `0x${'a'.repeat(64)}`;
 
   function createSuccessWireReport(bundlePath: string, imageId = IMAGE_ID): Record<string, unknown> {
@@ -123,7 +127,8 @@ describe('verifier-service-client', () => {
       return mockChild;
     };
 
-    return invokeVerifierService({
+    return verifyBundleJournal({
+      expectedJournal,
       bundlePath,
       expectedImageId: options.expectedImageId ?? IMAGE_ID,
       reportPath,
@@ -147,7 +152,19 @@ describe('verifier-service-client', () => {
     }
   });
 
-  describe('invokeVerifierService', () => {
+  it('requires a journal for bundle directories and ZIP archives', async () => {
+    for (const bundlePath of [testWorkDir, path.join(testWorkDir, 'bundle.zip')]) {
+      await expect(
+        invokeVerifierService({
+          bundlePath,
+          expectedImageId: IMAGE_ID,
+          reportPath: path.join(testWorkDir, 'verification.json'),
+        }),
+      ).rejects.toThrow('receipt JSON file');
+    }
+  });
+
+  describe('verifyBundleJournal', () => {
     it.each(protocolCases)('$name', async ({ exitCode, reportStatus, expected }) => {
       const bundlePath = path.join(testWorkDir, 'protocol-bundle');
       const reportPath = path.join(testWorkDir, 'protocol-report.json');
@@ -182,7 +199,8 @@ describe('verifier-service-client', () => {
         return mockChild;
       };
 
-      const invocation = invokeVerifierService({
+      const invocation = verifyBundleJournal({
+        expectedJournal,
         bundlePath,
         expectedImageId: imageId,
         reportPath,
@@ -239,6 +257,7 @@ describe('verifier-service-client', () => {
       };
 
       const options: VerifierInvocationOptions = {
+        expectedJournal,
         bundlePath,
         expectedImageId: '0xf2471bb167f465927d3cc90c3553d5f7512c5c71c4b34623456c141b2aabc45d',
         reportPath,
@@ -246,7 +265,7 @@ describe('verifier-service-client', () => {
       };
 
       // Act
-      const result = await invokeVerifierService({ ...options, spawnImpl });
+      const result = await verifyBundleJournal({ ...options, spawnImpl });
 
       // Assert
       expect(result.status).toBe('success');
@@ -266,7 +285,10 @@ describe('verifier-service-client', () => {
         '--output',
         reportPath,
         '--quiet',
+        '--expected-journal',
+        '-',
       ]);
+      expect(JSON.parse(String(mockChild.stdin.read()))).toEqual(options.expectedJournal);
     });
 
     it('bounds success-path stderr during streaming and exposes only closed diagnostics', async () => {
@@ -299,7 +321,8 @@ describe('verifier-service-client', () => {
         return mockChild;
       };
 
-      const result = await invokeVerifierService({
+      const result = await verifyBundleJournal({
+        expectedJournal,
         bundlePath,
         expectedImageId: `0x${'a'.repeat(64)}`,
         reportPath,
@@ -338,7 +361,8 @@ describe('verifier-service-client', () => {
 
       let caught: unknown;
       try {
-        await invokeVerifierService({
+        await verifyBundleJournal({
+          expectedJournal,
           bundlePath,
           expectedImageId: `0x${'a'.repeat(64)}`,
           reportPath,
@@ -397,6 +421,7 @@ describe('verifier-service-client', () => {
       });
 
       const options: VerifierInvocationOptions = {
+        expectedJournal,
         bundlePath,
         expectedImageId: '0xf2471bb167f465927d3cc90c3553d5f7512c5c71c4b34623456c141b2aabc45d',
         reportPath,
@@ -404,7 +429,7 @@ describe('verifier-service-client', () => {
       };
 
       // Act
-      const result = await invokeVerifierService(options);
+      const result = await verifyBundleJournal(options);
 
       // Assert
       expect(result.status).toBe('dev_mode');
@@ -446,6 +471,7 @@ describe('verifier-service-client', () => {
       });
 
       const options: VerifierInvocationOptions = {
+        expectedJournal,
         bundlePath,
         expectedImageId: '0xf2471bb167f465927d3cc90c3553d5f7512c5c71c4b34623456c141b2aabc45d',
         reportPath,
@@ -453,7 +479,7 @@ describe('verifier-service-client', () => {
       };
 
       // Act
-      const result = await invokeVerifierService(options);
+      const result = await verifyBundleJournal(options);
 
       // Assert
       expect(result.status).toBe('failed');
@@ -484,6 +510,7 @@ describe('verifier-service-client', () => {
       };
 
       const options: VerifierInvocationOptions = {
+        expectedJournal,
         bundlePath,
         expectedImageId: '0xf2471bb167f465927d3cc90c3553d5f7512c5c71c4b34623456c141b2aabc45d',
         reportPath,
@@ -491,7 +518,7 @@ describe('verifier-service-client', () => {
       };
 
       // Act & Assert
-      const invocation = invokeVerifierService({ ...options, spawnImpl });
+      const invocation = verifyBundleJournal({ ...options, spawnImpl });
       await expect(invocation).rejects.toMatchObject({
         message: 'verifier-service exited with status 1',
         diagnostics: {
@@ -575,6 +602,7 @@ describe('verifier-service-client', () => {
       const fsAccessSpy = vi.spyOn(fs, 'access').mockRejectedValue(new Error('ENOENT'));
 
       const options: VerifierInvocationOptions = {
+        expectedJournal,
         bundlePath,
         expectedImageId: '0xf2471bb167f465927d3cc90c3553d5f7512c5c71c4b34623456c141b2aabc45d',
         reportPath,
@@ -582,7 +610,7 @@ describe('verifier-service-client', () => {
       };
 
       // Act & Assert
-      await expect(invokeVerifierService(options)).rejects.toThrow('verifier-service binary not found');
+      await expect(verifyBundleJournal(options)).rejects.toThrow('verifier-service binary not found');
 
       // Cleanup
       fsAccessSpy.mockRestore();

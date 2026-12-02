@@ -84,6 +84,6 @@ describe('CLITestHelpers.generateBotVotes', () => {
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(consoleLogSpy.mock.calls).toEqual([['[CLITest] Waiting for bot votes to be generated...']]);
+    expect(consoleLogSpy.mock.calls).toEqual([['[CLITest] Checking the reported bot vote count...']]);
   });
 });

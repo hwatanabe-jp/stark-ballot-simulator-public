@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach, vi, type Mock, type MockInstance } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vitest';
+import { logger } from '@stark-ballot/diagnostics/logger';
 import { promises as fs } from 'fs';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import {
@@ -19,6 +20,7 @@ vi.mock('./s3-client', () => ({
   getS3Config: vi.fn(),
   getS3Client: vi.fn(),
 }));
+vi.mock('@stark-ballot/diagnostics/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 describe('uploadFileToS3', () => {
   let uploadFileToS3: typeof import('./s3-upload').uploadFileToS3;
@@ -27,16 +29,10 @@ describe('uploadFileToS3', () => {
   let getS3Client: Mock;
   let sendMock: Mock;
   let readFileSpy: Mock;
-  let consoleLogSpy: MockInstance<typeof console.log>;
-  let consoleWarnSpy: MockInstance<typeof console.warn>;
-  let consoleErrorSpy: MockInstance<typeof console.error>;
 
   beforeEach(async () => {
     vi.resetModules();
     vi.clearAllMocks();
-    consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const s3ClientModule = await import('./s3-client');
     getS3Config = vi.mocked(s3ClientModule.getS3Config);
@@ -60,12 +56,9 @@ describe('uploadFileToS3', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
-    consoleLogSpy.mockRestore();
-    consoleWarnSpy.mockRestore();
-    consoleErrorSpy.mockRestore();
   });
 
-  it('uploads bundle successfully with metadata', async () => {
+  it('uploads the bundle and logs its operation and hashed key', async () => {
     sendMock.mockResolvedValueOnce({});
 
     const result = await uploadFileToS3({
@@ -87,10 +80,16 @@ describe('uploadFileToS3', () => {
       sessionId: 'session-123',
       finalizationId: 'exec-456',
     });
-    expect(result.success).toBe(true);
+    if (!result.success) throw new Error('Expected upload to succeed');
     expect(result.bucket).toBe('test-bucket');
     expect(result.key).toBe('sessions/session-123/exec-456/bundle.zip');
     expect(result.uploadedAtMs).toEqual(expect.any(Number));
+    expect(logger.info).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+      s3: { operation: 'putObject', key_prefix: expect.stringMatching(/^key_[a-f0-9]{12}$/) },
+    });
+    const diagnostics = JSON.stringify(vi.mocked(logger.info).mock.calls);
+    expect(diagnostics).not.toContain(result.bucket);
+    expect(diagnostics).not.toContain(result.key);
   });
 
   it.each([
@@ -113,10 +112,25 @@ describe('uploadFileToS3', () => {
     expect(sendMock).not.toHaveBeenCalled();
   });
 
-  it('retries up to max attempts and returns failure metadata', async () => {
+  it('reports each retry and the final failure by class while keeping SDK details private', async () => {
     vi.useFakeTimers();
 
-    sendMock.mockRejectedValue(new Error('network error'));
+    const attempts = [
+      { name: 'SlowDown', $metadata: { httpStatusCode: 503 }, $fault: 'server' },
+      { name: 'Error', code: 'ECONNRESET' },
+      { name: 'AccessDenied', $metadata: { httpStatusCode: 403 }, $fault: 'client' },
+    ];
+    for (const failure of attempts) {
+      sendMock.mockImplementationOnce((command: PutObjectCommand) => {
+        const { Bucket, Key, ExpectedBucketOwner } = command.input;
+        const error = new Error(`Request for ${Bucket}/${Key} from ${ExpectedBucketOwner} failed`);
+        return Promise.reject(
+          Object.assign(error, failure, {
+            $metadata: { ...failure.$metadata, requestId: 'private-request', extendedRequestId: 'private-extended' },
+          }),
+        );
+      });
+    }
     const setTimeoutSpy = vi.spyOn(global, 'setTimeout');
 
     const promise = uploadFileToS3({
@@ -134,8 +148,80 @@ describe('uploadFileToS3', () => {
     expect(sendMock).toHaveBeenCalledTimes(3);
     expect(setTimeoutSpy).toHaveBeenNthCalledWith(1, expect.any(Function), 1000);
     expect(setTimeoutSpy).toHaveBeenNthCalledWith(2, expect.any(Function), 2000);
-    expect(result.success).toBe(false);
-    expect(result.error).toBe('network error');
+    const denied = { error_name: 'AccessDenied', s3_http_status: 403, s3_fault: 'client' };
+    expect(vi.mocked(logger.warn).mock.calls).toEqual([
+      [expect.any(String), { error_name: 'Throttled', s3_http_status: 503, s3_fault: 'server' }],
+      [expect.any(String), { error_name: 'NetworkError' }],
+      [expect.any(String), denied],
+    ]);
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), denied);
+    expect(result).toEqual({ success: false, error: 'AccessDenied' });
+    const command = strictDefined(sendMock.mock.calls[0])[0] as PutObjectCommand;
+    const diagnostics = JSON.stringify([...vi.mocked(logger.warn).mock.calls, ...vi.mocked(logger.error).mock.calls]);
+    for (const privateValue of [
+      command.input.Bucket,
+      command.input.Key,
+      command.input.ExpectedBucketOwner,
+      'private-request',
+      'private-extended',
+    ]) {
+      expect(diagnostics).not.toContain(strictDefined(privateValue));
+    }
+  });
+
+  it.each([
+    { name: 'missing bucket', failure: { name: 'NoSuchBucket' }, errorName: 'NoSuchBucket' },
+    { name: 'missing key', failure: { Code: 'NoSuchKey' }, errorName: 'NoSuchKey' },
+    { name: 'KMS', failure: { name: 'KMS.NotFoundException' }, errorName: 'KmsError' },
+    { name: 'socket timeout', failure: { name: 'Error', code: 'ETIMEDOUT' }, errorName: 'TimeoutError' },
+    { name: 'SDK timeout', failure: { name: 'TimeoutError' }, errorName: 'TimeoutError' },
+    {
+      name: 'unrecognized identifiers and invalid metadata',
+      failure: {
+        name: 'PrivateIdentifier',
+        code: 'PrivateCode',
+        $fault: 'private',
+        $metadata: { httpStatusCode: 999 },
+      },
+      errorName: 'Error',
+    },
+    {
+      name: 'an unreadable SDK exception',
+      failure: {
+        get name(): string {
+          throw new Error('unreadable');
+        },
+      },
+      errorName: 'Error',
+    },
+  ])('returns and logs only the admitted classification for $name', async ({ failure, errorName }) => {
+    sendMock.mockRejectedValue(failure);
+    const result = await uploadFileToS3({
+      profile: targetProfile,
+      sessionId: 'session-123',
+      finalizationId: 'exec-456',
+      filePath: '/tmp/bundle.zip',
+      maxRetries: 1,
+    });
+
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), { error_name: errorName });
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), { error_name: errorName });
+    expect(result).toEqual({ success: false, error: errorName });
+  });
+
+  it('identifies a local file read failure before the S3 request', async () => {
+    readFileSpy.mockRejectedValueOnce(Object.assign(new Error('private file path'), { code: 'ENOENT' }));
+    const result = await uploadFileToS3({
+      profile: targetProfile,
+      sessionId: 'session-123',
+      finalizationId: 'exec-456',
+      filePath: '/tmp/bundle.zip',
+      maxRetries: 1,
+    });
+
+    expect(sendMock).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), { error_name: 'LocalFileError' });
+    expect(result).toEqual({ success: false, error: 'LocalFileError' });
   });
 
   it('does not enable S3 for a local runtime profile', () => {

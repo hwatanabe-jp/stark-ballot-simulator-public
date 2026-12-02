@@ -43,11 +43,10 @@ interface S3RangeDownload {
   versionId?: string;
 }
 
-function buildS3LogFields(operation: string, bucket: string, bucketKey: string): Record<string, unknown> {
+function buildS3LogFields(operation: string, bucketKey: string): Record<string, unknown> {
   return {
     s3: {
       operation,
-      bucket,
       key_prefix: hashKeyPrefixForLogging(bucketKey),
     },
   };
@@ -95,7 +94,7 @@ export async function downloadS3Object(
   const client = getS3Client(profile);
   const { bucket, expectedBucketOwner } = getS3Config(profile);
 
-  logger.info('[S3 Download] Fetching object from S3', buildS3LogFields('getObject', bucket, bucketKey));
+  logger.info('[S3 Download] Fetching object from S3', buildS3LogFields('getObject', bucketKey));
 
   const command = new GetObjectCommand({
     Bucket: bucket,
@@ -110,7 +109,7 @@ export async function downloadS3Object(
   const buffer = await readS3ResponseBody(response.Body);
 
   logger.info('[S3 Download] Downloaded object from S3', {
-    ...buildS3LogFields('getObject', bucket, bucketKey),
+    ...buildS3LogFields('getObject', bucketKey),
     bytes: buffer.byteLength,
   });
 

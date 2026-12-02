@@ -17,7 +17,7 @@ import {
 } from '@stark-ballot/web/session';
 import type { SessionData } from '@stark-ballot/web/session/types';
 
-import { browserCastOpening } from '../lib/local-cast-evidence';
+import { browserCastOpening, browserCastRecord } from '../lib/local-cast-evidence';
 
 type ReadSession = (options?: { bindCastEvidence: true }) => SessionData | null;
 
@@ -50,17 +50,20 @@ function createSessionReader() {
       ? 'pages.verify.sessionReplaced'
       : 'pages.verify.sessionError';
   function createView(session: SessionData | null, key: number): VerificationView {
-    // Only a projected resource binds the opening. An initial GET can use
-    // evidence admitted while the response is outstanding.
-    let opening: string | undefined;
+    // Projection binds the voter evidence admitted when the response arrives.
+    let boundEvidence: string | undefined;
     let startGranted = hasVerificationStart(session);
     const readSession: ReadSession = (options) => {
       const current = readOwner();
       if (!current || (startGranted && !hasVerificationStart(current))) return null;
       startGranted = hasVerificationStart(current);
-      const evidence = JSON.stringify([browserCastOpening(current), current.finalizeResult?.receiptPublication]);
-      if (opening !== undefined && opening !== evidence) return null;
-      if (options?.bindCastEvidence) opening = evidence;
+      const evidence = JSON.stringify([
+        browserCastOpening(current),
+        browserCastRecord(current),
+        current.finalizeResult?.receiptPublication,
+      ]);
+      if (boundEvidence !== undefined && boundEvidence !== evidence) return null;
+      if (options?.bindCastEvidence) boundEvidence = evidence;
       return current;
     };
     return { key, readSession, sessionError, canContinue: hasVerificationStart(session) };

@@ -27,6 +27,7 @@
     "./presentation-policy": "./src/verification/verification-presentation-policy.ts",
     "./public-bundle-manifest": "./src/verification/public-bundle-manifest.ts",
     "./receipt-normalizer": "./src/verification/receipt-normalizer.ts",
+    "./recorded-cast-checks": "./src/verification/recorded-cast-checks.ts",
     "./scenario-projection": "./src/verification/scenario-projection.ts",
     "./shared/constants": "./src/shared/constants.ts",
     "./shared/logger": "./src/shared/logger.ts",

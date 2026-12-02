@@ -205,6 +205,9 @@ class SessionNotFoundError extends Error {
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 const MAX_DYNAMODB_TRANSACTION_ITEMS = 100;
 const MAX_CONDITIONAL_RETRIES = 3;
+// An unmatched record and pointer consume at least two advances. One reread covers
+// both remaining writes in the ordinary pending → running → terminal lifecycle.
+const MAX_FINALIZATION_RECORD_READS = 2;
 const FIRST_RECEIPT_BOARD_INDEX = 100;
 
 function requireTableName(value: string | undefined, name: string): string {
@@ -1113,7 +1116,7 @@ export class DynamoSessionStore
     const { currentFinalizationId } = pointer;
     const recordKey = finalizationKey(sessionId, currentFinalizationId);
     let pointerRevision = pointer.revision;
-    for (;;) {
+    for (let attempt = 0; attempt < MAX_FINALIZATION_RECORD_READS; attempt += 1) {
       const item = parseFinalizationItem(await this.getSessionItem(recordKey), sessionId, currentFinalizationId);
       if (!item || item.revision < pointerRevision) return undefined;
       if (item.revision === pointerRevision) return item;
@@ -1130,6 +1133,7 @@ export class DynamoSessionStore
       if (latest.revision === item.revision) return item;
       pointerRevision = latest.revision;
     }
+    throw new ConditionalTransactionConflict(new Error('Finalization revisions kept advancing between reads'));
   }
 
   private async loadFinalizationLifecycle(

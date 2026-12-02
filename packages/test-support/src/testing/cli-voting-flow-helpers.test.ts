@@ -130,6 +130,7 @@ describe('cli-voting-flow-helpers', () => {
     const data: FinalizeScenarioData = {
       ...buildCliVerificationPresentationFixture({
         steps: [
+          { id: 'recorded_as_cast', status: 'success' },
           { id: 'counted_as_recorded', status: 'success' },
           { id: 'stark_verification', status: 'success' },
         ],
@@ -163,6 +164,7 @@ describe('cli-voting-flow-helpers', () => {
       const data: FinalizeScenarioData = {
         ...buildCliVerificationPresentationFixture({
           steps: [
+            { id: 'recorded_as_cast', status: 'success' },
             { id: 'counted_as_recorded', status: 'success' },
             { id: 'stark_verification', status: 'success' },
           ],
@@ -243,6 +245,7 @@ describe('cli-voting-flow-helpers', () => {
     const data: FinalizeScenarioData = {
       ...buildCliVerificationPresentationFixture({
         steps: [
+          { id: 'recorded_as_cast', status: 'success' },
           { id: 'counted_as_recorded', status: 'success' },
           { id: 'stark_verification', status: 'success' },
         ],
@@ -266,6 +269,7 @@ describe('cli-voting-flow-helpers', () => {
     const data: FinalizeScenarioData = {
       ...buildCliVerificationPresentationFixture({
         steps: [
+          { id: 'recorded_as_cast', status: 'success' },
           { id: 'counted_as_recorded', status: 'failed' },
           { id: 'stark_verification', status: 'not_run' },
         ],
@@ -286,6 +290,7 @@ describe('cli-voting-flow-helpers', () => {
     const data: FinalizeScenarioData = {
       ...buildCliVerificationPresentationFixture({
         steps: [
+          { id: 'recorded_as_cast', status: 'success' },
           { id: 'counted_as_recorded', status: 'success' },
           { id: 'stark_verification', status: 'success' },
         ],
@@ -311,6 +316,7 @@ describe('cli-voting-flow-helpers', () => {
     const data: FinalizeScenarioData = {
       ...buildCliVerificationPresentationFixture({
         steps: [
+          { id: 'recorded_as_cast', status: 'success' },
           { id: 'counted_as_recorded', status: 'success' },
           { id: 'stark_verification', status: 'success' },
         ],

@@ -35,18 +35,11 @@ function isCancellable(
   return state.status === 'pending' || state.status === 'running';
 }
 
-function buildErrorResponse(message: string, status: 404 | 409): RouteBoundResponse<typeof cancelFinalizationRoute> {
-  if (status === 404) {
-    return respondWithRouteError(cancelFinalizationRoute, {
-      code: ErrorCode.ASYNC_FINALIZATION_DISABLED,
-      status,
-      message,
-    });
-  }
+function notCancellableResponse(): RouteBoundResponse<typeof cancelFinalizationRoute> {
   return respondWithRouteError(cancelFinalizationRoute, {
     code: ErrorCode.FINALIZATION_NOT_CANCELLABLE,
-    status,
-    message,
+    status: 409,
+    message: 'Finalization cannot be cancelled in its current state',
   });
 }
 
@@ -89,7 +82,11 @@ export async function cancelFinalizationHandler({
   const dependencies = context.finalizationDependencies;
 
   if (runtimeProfile.finalization.mode !== 'async') {
-    return buildErrorResponse('Async finalization is disabled', 404);
+    return respondWithRouteError(cancelFinalizationRoute, {
+      code: ErrorCode.ASYNC_FINALIZATION_DISABLED,
+      status: 404,
+      message: 'Async finalization is disabled',
+    });
   }
 
   const finalizationRecord = session.finalization;
@@ -112,7 +109,7 @@ export async function cancelFinalizationHandler({
       session_id_hash: hashSessionIdForLogging(sessionIdResult),
       finalization_id: finalizationId,
     });
-    return buildErrorResponse('Finalization cannot be cancelled in its current state', 409);
+    return notCancellableResponse();
   }
 
   const cancellationReason = reason?.trim().length ? reason.trim() : 'Cancelled by user request';
@@ -149,16 +146,24 @@ export async function cancelFinalizationHandler({
     session_id_hash: hashSessionIdForLogging(sessionIdResult),
     finalization_id: finalizationId,
   });
-  const failedState = isAwsFinalizationRuntimeTransitionStore(store)
+  const storedState = isAwsFinalizationRuntimeTransitionStore(store)
     ? await store.markAwsFinalizationFailed(sessionIdResult, {
         ...failedPayload,
         ...omitUndefinedProperties({ stepFunctionsArn: currentState.stepFunctionsArn }),
       })
     : (await store.markFinalizationFailed(sessionIdResult, failedPayload)).state;
 
-  const resource = projectFinalizationResourceForPublicResponse({
-    state: failedState,
-  });
+  if (
+    storedState.finalizationId !== finalizationId ||
+    storedState.status !== 'failed' ||
+    storedState.error.code !== 'USER_CANCELLED' ||
+    storedState.error.message !== cancellationReason ||
+    storedState.failedAtMs !== failedPayload.failedAtMs
+  ) {
+    return notCancellableResponse();
+  }
+
+  const resource = projectFinalizationResourceForPublicResponse({ state: storedState });
   return respondWithRoute(cancelFinalizationRoute, {
     status: 200,
     content: 'json',

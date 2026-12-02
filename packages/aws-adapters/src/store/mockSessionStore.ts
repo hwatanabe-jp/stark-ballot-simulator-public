@@ -487,6 +487,13 @@ export class MockSessionStore
 
   override async getCurrentFinalizationRecord(sessionId: SessionId): Promise<FinalizationRecord | null> {
     await Promise.resolve();
+    if (
+      !this.identityRecords.has(sessionId) &&
+      !this.votingRecords.has(sessionId) &&
+      !this.currentFinalizationIdBySession.has(sessionId)
+    ) {
+      return null;
+    }
     this.requireIdentity(sessionId);
     return this.currentFinalization(sessionId);
   }

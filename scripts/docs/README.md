@@ -18,9 +18,9 @@ bash scripts/docs/audit-bundle.sh /absolute/path/to/bundle.zip
 The build command enables `--features production` and produces the required
 release executable at `verifier-service/target/release/verifier-service`.
 The audit takes a single ZIP path and reads the expected guest ImageID from
-the release source's mapping for the journal method. Each invocation
-snapshots its input into a new temporary directory, stops on the first failed check, and retains
-that directory for inspection. A passing bundle audit is not the browser's
+the release source's mapping for the journal method. After the preflight checks on its
+arguments, input file and executables, each invocation snapshots its input into a new temporary
+directory, stops on the first failed check, and retains that directory for inspection. A passing bundle audit is not the browser's
 complete verification verdict. The explanation lives in
 [`public-book/src/reproducibility/audit-bundle.md`](../../public-book/src/reproducibility/audit-bundle.md).
 
@@ -31,8 +31,7 @@ Builds the Public Specs with the exact supported `mdbook` 0.5.4 and
 `mdbook-preprocessor` 0.5.x dependency but emits an exact-patch mismatch
 diagnostic; the helper removes only that one known message for this exact
 pair. It preserves every other diagnostic and the original build exit status.
-Local and generated Pages workflows use this as the single mdBook build entry
-point.
+Local builds, the source repository's Pages deployment and the generated public docs checks all use this helper.
 
 ## create-mdbook-readme-aliases.sh
 
@@ -59,17 +58,16 @@ pnpm docs:links:check -- --root public-book/src
 
 An explicit `--root` is required outside a generated public repository.
 For a repository-root check, use `pnpm docs:links:check -- --root .`.
-The checker skips the documentation archive when collecting link sources.
-Links from current documents into the archive must resolve to an existing
-target and, when they name a heading, to that heading.
+The default scan skips archived sources. For changes classified as private notes only,
+CI also checks links in added or modified archive notes. Links into the archive must
+resolve to the target and any named heading.
 
 ## check-license-metadata-freshness.ts
 
 Compares the tracked pnpm and Cargo license JSON/CSV artifacts with the current
-lockfiles without modifying files or accessing the network. Its explicit
-eight-artifact manifest also requires each generated license file to exist, be
-tracked, and remain unignored in a Git checkout. Generated public trees enforce
-artifact existence before they become their own Git checkout. For pnpm's
+lockfiles offline without writing files. All eight files in the manifest must exist.
+In a Git checkout, each must be tracked and unignored. Release CI runs the check
+after preparing the public snapshot's own Git checkout. For pnpm's
 multi-document lockfile, it selects the workspace dependency document used by
 `pnpm licenses list`; the separate environment document pins pnpm and its
 configuration dependencies. Missing or ambiguous workspace documents fail the

@@ -126,6 +126,9 @@
       "@stark-ballot/verification/receipt-normalizer": [
         "../../packages/verification/src/verification/receipt-normalizer.ts"
       ],
+      "@stark-ballot/verification/recorded-cast-checks": [
+        "../../packages/verification/src/verification/recorded-cast-checks.ts"
+      ],
       "@stark-ballot/verification/scenario-projection": [
         "../../packages/verification/src/verification/scenario-projection.ts"
       ],

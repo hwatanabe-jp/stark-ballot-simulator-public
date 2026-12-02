@@ -6,17 +6,26 @@ import type { ResolvedRuntimeProfile } from '@stark-ballot/runtime-config/env/ru
 import { logger } from '@stark-ballot/diagnostics/logger';
 import { hashKeyPrefixForLogging } from '@stark-ballot/diagnostics/logging';
 import { assertSafeVerifierSegment } from '@stark-ballot/validation/safe-verifier-segment';
+import { getNumberProperty, getObjectProperty, getStringProperty } from '@stark-ballot/validation/unknown-value-guards';
 
-/**
- * S3 Upload Result
- */
-interface S3UploadResult {
-  bucket: string;
-  key: string;
-  uploadedAtMs: number;
-  success: boolean;
-  error?: string;
+interface UploadFailureDiagnostic {
+  error_name:
+    | 'AccessDenied'
+    | 'Throttled'
+    | 'NoSuchBucket'
+    | 'NoSuchKey'
+    | 'KmsError'
+    | 'LocalFileError'
+    | 'NetworkError'
+    | 'TimeoutError'
+    | 'Error';
+  s3_http_status?: number;
+  s3_fault?: 'client' | 'server';
 }
+
+type S3UploadResult =
+  | { success: true; bucket: string; key: string; uploadedAtMs: number }
+  | { success: false; error: UploadFailureDiagnostic['error_name'] };
 
 /**
  * Upload Options
@@ -30,11 +39,70 @@ interface S3UploadOptions {
   maxRetries?: number;
 }
 
+function classifySdkError(code: string): UploadFailureDiagnostic['error_name'] | undefined {
+  if (code.startsWith('KMS.')) return 'KmsError';
+  switch (code) {
+    case 'NoSuchBucket':
+    case 'NoSuchKey':
+      return code;
+    case 'AccessDenied':
+    case 'AccessDeniedException':
+    case 'Forbidden':
+      return 'AccessDenied';
+    case 'SlowDown':
+    case 'Throttling':
+    case 'ThrottlingException':
+    case 'TooManyRequestsException':
+    case 'RequestLimitExceeded':
+      return 'Throttled';
+    case 'RequestTimeout':
+    case 'RequestTimeoutException':
+    case 'TimeoutError':
+    case 'ETIMEDOUT':
+      return 'TimeoutError';
+    case 'NetworkingError':
+    case 'Http2StreamError':
+    case 'ECONNRESET':
+    case 'ECONNREFUSED':
+    case 'ENOTFOUND':
+    case 'EAI_AGAIN':
+    case 'EPIPE':
+    case 'ENETUNREACH':
+    case 'EHOSTUNREACH':
+      return 'NetworkError';
+    default:
+      return undefined;
+  }
+}
+
+function sdkFailureDiagnostic(error: unknown): UploadFailureDiagnostic {
+  try {
+    const status = getNumberProperty(getObjectProperty(error, '$metadata'), 'httpStatusCode');
+    const fault = getStringProperty(error, '$fault');
+    const diagnostic: UploadFailureDiagnostic = {
+      error_name: status === 429 ? 'Throttled' : status === 408 ? 'TimeoutError' : 'Error',
+      ...(status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599
+        ? { s3_http_status: status }
+        : {}),
+      ...(fault === 'client' || fault === 'server' ? { s3_fault: fault } : {}),
+    };
+    for (const field of ['Code', 'code', 'name']) {
+      const identity = getStringProperty(error, field);
+      const classification = identity && classifySdkError(identity);
+      if (classification) return { ...diagnostic, error_name: classification };
+    }
+    return diagnostic;
+  } catch {
+    // Unreadable SDK properties must not interrupt retries.
+    return { error_name: 'Error' };
+  }
+}
+
 /**
  * Upload a file to S3 with retry logic
  *
  * @param options Upload options
- * @returns Upload result with S3 key and timestamp
+ * @returns The uploaded object location and timestamp, or the failure classification
  */
 export async function uploadFileToS3(options: S3UploadOptions): Promise<S3UploadResult> {
   const { profile, sessionId, finalizationId, filePath, contentType = 'application/zip', maxRetries = 3 } = options;
@@ -49,13 +117,14 @@ export async function uploadFileToS3(options: S3UploadOptions): Promise<S3Upload
   const fileName = path.basename(filePath);
   const key = `${config.prefix}${sessionId}/${finalizationId}/${fileName}`;
 
-  let lastError: Error | undefined;
-
+  let failure: UploadFailureDiagnostic = { error_name: 'Error' };
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    let readingFile = true;
     try {
       const uploadedAtMs = Date.now();
       // Read file content
       const fileContent = await fs.readFile(filePath);
+      readingFile = false;
 
       // Upload to S3
       const command = new PutObjectCommand({
@@ -76,7 +145,6 @@ export async function uploadFileToS3(options: S3UploadOptions): Promise<S3Upload
       logger.info('[S3] Upload successful', {
         s3: {
           operation: 'putObject',
-          bucket: config.bucket,
           key_prefix: hashKeyPrefixForLogging(key),
         },
       });
@@ -88,8 +156,8 @@ export async function uploadFileToS3(options: S3UploadOptions): Promise<S3Upload
         success: true,
       };
     } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
-      logger.warn(`[S3] Upload attempt ${attempt}/${maxRetries} failed:`, lastError.message);
+      failure = readingFile ? { error_name: 'LocalFileError' } : sdkFailureDiagnostic(error);
+      logger.warn(`[S3] Upload attempt ${attempt}/${maxRetries} failed`, failure);
 
       // Wait before retry (exponential backoff)
       if (attempt < maxRetries) {
@@ -99,16 +167,9 @@ export async function uploadFileToS3(options: S3UploadOptions): Promise<S3Upload
     }
   }
 
-  // All retries failed
-  logger.error(`[S3] Upload failed after ${maxRetries} attempts:`, lastError?.message);
+  logger.error(`[S3] Upload failed after ${maxRetries} attempts`, failure);
 
-  return {
-    bucket: config.bucket,
-    key,
-    uploadedAtMs: Date.now(),
-    success: false,
-    error: lastError?.message || 'Unknown error',
-  };
+  return { success: false, error: failure.error_name };
 }
 
 /**

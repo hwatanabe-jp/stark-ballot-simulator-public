@@ -165,7 +165,7 @@ describe('deriveVerificationSummary', () => {
     expect(deriveVerificationSummary(checks)?.status).toBe('verified_with_limitations');
   });
 
-  it('returns fully_verified when all required checks succeed', () => {
+  it('returns fully_verified when all required and optional checks succeed with production evidence', () => {
     const checks = buildChecks();
     expect(deriveVerificationSummary(checks)?.status).toBe('fully_verified');
   });

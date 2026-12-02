@@ -669,6 +669,20 @@ describe('MockSessionStore', () => {
     ).rejects.toThrow('Current finalization record is missing or invalid');
   });
 
+  it('rejects current finalization reads when stored session records lack a valid identity', async () => {
+    const identities = getPrivateMap<unknown>(store, 'identityRecords');
+    identities.delete(sessionId);
+    await expect(store.getCurrentFinalizationRecord(sessionId)).rejects.toThrow(
+      'Session identity is missing or invalid',
+    );
+
+    getPrivateMap(store, 'votingRecords').delete(sessionId);
+    identities.set(sessionId, null);
+    await expect(store.getCurrentFinalizationRecord(sessionId)).rejects.toThrow(
+      'Session identity is missing or invalid',
+    );
+  });
+
   it('does not expose repair APIs or repair corrupt finalization records on read', async () => {
     const finalizationId = asFinalizationId('corrupt-no-repair');
     const record = await store.markFinalizationQueued(sessionId, {

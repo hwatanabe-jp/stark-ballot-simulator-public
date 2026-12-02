@@ -13,7 +13,7 @@ import {
 import { VERIFICATION_STATUS_VALUES, type VerificationStatus } from '@stark-ballot/verification/shared/types';
 
 import { isBrowserTestMode } from '@stark-ballot/runtime-config/env/browserRuntime';
-import type { VerificationResource } from '@stark-ballot/api-contract/schemas/verification';
+import type { VerificationReadResult } from '@stark-ballot/web/api/verification-read';
 import { readStandardApiErrorCode, readStandardApiErrorMessage } from '@stark-ballot/web/api/responseAdmission';
 
 export const STARK_POLL_INTERVAL_MS = isBrowserTestMode() ? 50 : 500;
@@ -25,7 +25,7 @@ type StarkVerificationSnapshot = {
   sessionId: string;
   finalizationId: string;
   status: VerificationStatus;
-  payload: VerificationResource;
+  payload: VerificationReadResult;
   receivedAt: number;
 };
 
@@ -83,7 +83,7 @@ function normalizeStatus(value: unknown): VerificationStatus | undefined {
   return undefined;
 }
 
-function resolveStatusFromPayload(payload: VerificationResource): VerificationStatus {
+function resolveStatusFromPayload(payload: VerificationReadResult): VerificationStatus {
   if (payload.availability !== 'available') {
     return 'failed';
   }

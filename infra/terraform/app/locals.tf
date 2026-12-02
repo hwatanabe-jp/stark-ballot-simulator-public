@@ -45,26 +45,9 @@ locals {
     VITE_TURNSTILE_SITE_KEY_REF        = "${local.deployment_shared_names.runtimeConfigReferencePrefix}/vite-turnstile-site-key"
   }
 
-  runtime_secret_reference_paths = [
-    local.runtime_reference_names.SESSION_CAPABILITY_SECRET_REF,
-    local.runtime_reference_names.VOTE_SECRET_ENCRYPTION_KEY_REF,
-    local.runtime_reference_names.TURNSTILE_SECRET_KEY_REF,
-    local.runtime_reference_names.EXPECTED_ORIGIN_VERIFY_HEADER_REF,
-    local.runtime_reference_names.LOG_IP_HASH_SALT_REF,
-  ]
-  runtime_config_reference_paths = [
-    local.runtime_reference_names.SESSION_CAPABILITY_TTL_SECONDS_REF,
-    local.runtime_reference_names.VITE_TURNSTILE_SITE_KEY_REF,
-  ]
-  runtime_reference_ssm_parameter_arns = [
-    for reference in concat(local.runtime_secret_reference_paths, local.runtime_config_reference_paths) :
-    "arn:aws:ssm:${var.aws_region}:${var.aws_account_id}:parameter${reference}"
-  ]
-  runtime_reference_secrets_manager_arns = [
-    for reference in local.runtime_secret_reference_paths :
-    "arn:aws:secretsmanager:${var.aws_region}:${var.aws_account_id}:secret:${reference}-*"
-  ]
-  log_ip_hash_salt_secret_arn = "arn:aws:secretsmanager:${var.aws_region}:${var.aws_account_id}:secret:${local.runtime_reference_names.LOG_IP_HASH_SALT_REF}-*"
+  runtime_parameter_arns = {
+    for key, name in local.runtime_reference_names : key => "arn:aws:ssm:${var.aws_region}:${var.aws_account_id}:parameter${name}"
+  }
 
   dynamodb_table_names = distinct([
     local.dynamodb_tables.sessions.name,
@@ -113,9 +96,9 @@ locals {
   target_develop_operator_gate_requested = var.deployment_environment == "develop" && var.develop_operator_gate_enabled
   api_origin_verify_header_name          = "X-Stark-Ballot-Origin-Verify"
   api_origin_verify_header_secret_ref    = local.runtime_reference_names.EXPECTED_ORIGIN_VERIFY_HEADER_REF
-  api_origin_verify_header_value         = trimspace(data.aws_secretsmanager_secret_version.api_origin_verify_header[0].secret_string)
+  api_origin_verify_header_value         = trimspace(data.aws_ssm_parameter.api_origin_verify_header.value)
   api_origin_verify_header_configured = nonsensitive(
-    length(trimspace(data.aws_secretsmanager_secret_version.api_origin_verify_header[0].secret_string)) > 0
+    length(trimspace(data.aws_ssm_parameter.api_origin_verify_header.value)) > 0
   )
   target_develop_operator_gate_enabled = local.operator_gate_keyset_configured && local.api_origin_verify_header_configured
   target_public_session_create_enabled = !local.application_quiesced && (var.deployment_environment == "main" || local.target_develop_operator_gate_enabled)

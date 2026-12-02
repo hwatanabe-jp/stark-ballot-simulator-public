@@ -1513,38 +1513,13 @@ describe('verification resource contract', () => {
     expect(VerificationResourceResponseSchema.safeParse(contradictory).success).toBe(false);
   });
 
-  it('admits explicit unavailable and corrupt resources that carry no success-shaped fields', () => {
+  it.each([
+    ['unavailable', 'finalization_not_current'],
+    ['corrupt', 'invalid_artifact'],
+  ])('rejects %s as verification success data', (availability, reason) => {
     expect(
       VerificationResourceResponseSchema.safeParse({
-        data: {
-          availability: 'unavailable',
-          finalizationId: 'finalization-1',
-          reason: 'finalization_not_current',
-          message: 'Finalization unavailable',
-        },
-        meta: { requestId: 'request-1' },
-      }).success,
-    ).toBe(true);
-    expect(
-      VerificationResourceResponseSchema.safeParse({
-        data: {
-          availability: 'corrupt',
-          finalizationId: 'finalization-1',
-          reason: 'invalid_artifact',
-          message: 'Invalid verification artifact',
-        },
-        meta: { requestId: 'request-1' },
-      }).success,
-    ).toBe(true);
-    expect(
-      VerificationResourceResponseSchema.safeParse({
-        data: {
-          availability: 'unavailable',
-          finalizationId: 'finalization-1',
-          reason: 'finalization_not_current',
-          message: 'Finalization unavailable',
-          verification: availableResource.data.verification,
-        },
+        data: { availability, finalizationId: 'finalization-1', reason, message: 'Read failed' },
         meta: { requestId: 'request-1' },
       }).success,
     ).toBe(false);

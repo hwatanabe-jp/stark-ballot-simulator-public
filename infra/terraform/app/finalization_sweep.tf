@@ -26,17 +26,3 @@ resource "aws_lambda_permission" "finalization_sweep" {
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.finalization_sweep.arn
 }
-
-resource "aws_cloudwatch_metric_alarm" "finalization_sweep_delivery" {
-  alarm_name          = "${local.name_prefix}-finalization-sweep-delivery"
-  comparison_operator = "GreaterThanThreshold"
-  evaluation_periods  = 1
-  metric_name         = "FailedInvocations"
-  namespace           = "AWS/Events"
-  period              = 60
-  statistic           = "Sum"
-  threshold           = 0
-  treat_missing_data  = "notBreaching"
-  dimensions          = { RuleName = aws_cloudwatch_event_rule.finalization_sweep.name }
-  tags                = local.common_tags
-}

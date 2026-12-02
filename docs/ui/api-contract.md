@@ -15,10 +15,8 @@
 
 ## Route inventory
 
-Base path は `/api`。以下は schema object を保持する `TARGET_API_ROUTE_CONTRACTS`
-と現行 Hono registration に対応する。path/query/header/body の admission は route
-定義から一度だけ行い、browser と mock transport は同じ canonical path builder と
-response schema を使用する。
+Base path は `/api`。public route は `TARGET_API_ROUTE_CONTRACTS` で path/query/header/body を一度だけ検査する。
+browser と mock は path builder と response schema を共有する。internal callback は Hono の `full` mode で別途登録する。
 
 ### Active UI / browser lifecycle
 
@@ -44,11 +42,11 @@ response schema を使用する。
 | Method | Path                                                                        | Auth scope                    | 主用途                              |
 | ------ | --------------------------------------------------------------------------- | ----------------------------- | ----------------------------------- |
 | GET    | `/sessions/:sessionId/bulletin`                                             | path session + capability     | bulletin commitments の owner 閲覧  |
-| GET    | `/sessions/:sessionId/bulletin/consistency-proof`                           | path session + capability     | RFC 6962 consistency proof          |
+| GET    | `/sessions/:sessionId/bulletin/consistency-proof`                           | path session + capability     | consistency proof                   |
 | GET    | `/sessions/:sessionId/votes/:voteId/inclusion-proof`                        | path session + capability     | 許可された個票の inclusion proof    |
 | GET    | `/sessions/:sessionId/finalizations/current/bitmap-proofs/:kind/:voteIndex` | path session + capability     | ユーザー票 index の bitmap proof    |
 | GET    | `/sessions/:sessionId/bulletin/sth`                                         | same-origin path + capability | same-origin STH source              |
-| GET    | `/sessions/:sessionId/finalizations/current/input-commitment`               | path session + capability     | finalized input commitment の再計算 |
+| GET    | `/sessions/:sessionId/finalizations/current/input-commitment`               | path session + capability     | 全保存票の `inputCommitment` を算出 |
 
 ### Internal-only
 
@@ -61,7 +59,7 @@ response schema を使用する。
 ### HTTP envelope と認証
 
 - public non-artifact JSON endpoint の `Content-Type` は `application/json`。
-- 成功応答は `{ "data": { ... }, "meta": { "requestId": "..." } }`。
+- JSON 成功応答は `data` と `meta.requestId` を返す。集計作成前の current GET は `data: null`。
 - エラー応答は
   `{ "error": { "code": "ERROR_CODE", "message": "...", "details": { "kind": "..." } }, "meta": { "requestId": "..." } }`。
   `details` は任意の strict tagged union（`validation`, `rateLimit`, `bodyLimit`,
@@ -70,9 +68,8 @@ response schema を使用する。
   共通 envelope の明示的な例外。
 - session resource route は path の `sessionId` を authority とし、
   `X-Session-Capability` のみ送る。public API に別の session identity header はない。
-- capability token は同一 origin の session route にだけ送る。absolute HTTPS auditor URL は
-  application と同じ origin でも external source として扱い、capability や repository-specific
-  session header を転送しない。
+- capability の送信先は設定済み API の session route。target は同一 origin、artifact client は別 origin の API にも対応する。
+  absolute HTTPS auditor URL には同一 origin でも capability や session header を送らない。
 
 `POST /sessions`、`POST /sessions/:sessionId/votes`、
 `POST /sessions/:sessionId/finalizations` の canonical UI field は
@@ -109,17 +106,17 @@ HEAD は `404` で GET handler の実行前に拒否する。public OPTIONS は 
 internal callback には適用しない。405/Allow は提供しない。
 セッション作成・投票・同期集計作成は `200`、非同期集計受付は `202` を使う。
 投票の同一 opening 再送は元の receipt、異なる opening は `400 ALREADY_VOTED`、
-vote ID/commitment 重複は `409 DUPLICATE_VOTE`。Location、ID指定集計GET、履歴resourceは提供しない。
-取消は POST action であり、保存状態は failed/USER_CANCELLED。再取消・完了との競合は `409`。
+vote ID 重複は `409 DUPLICATE_VOTE`。Location、ID指定集計GET、履歴resourceは提供しない。
+取消は POST action であり、保存状態は failed/USER_CANCELLED。再取消・競合先が異なる状態を保存した場合は `409 FINALIZATION_NOT_CANCELLABLE`。
 取消の async mode 判定は handler が所有し、route は通常の path/capability/body admission の後に渡す。
 
 ### 値と共通型
 
 - `ScenarioId`: `S0 | S1 | S2 | S3 | S4 | S5`
 - `VoteChoice`: `A | B | C | D | E`
-- 時刻: epoch milliseconds。時刻、duration、tree size、vote index は非負の safe integer
-  （最大 `Number.MAX_SAFE_INTEGER`）。journal とその count/tally projection はより狭い
-  `uint32` domain（`0..4294967295`）を使い、journal の `treeSize` は正数。
+- 時刻は epoch ms、report の `verified_at` は RFC 3339 文字列。数値の時刻、duration、tree size、vote index は非負の safe integer。
+  external STH の `timestamp` と `treeSize` は非負整数であればよい。
+  journal とその count/tally projection は `uint32`（`0..4294967295`）、journal の `treeSize` は正数。
 - 整数 query/path 値は leading zero、符号、小数、指数表記のない10進文字列を受理し、
   safe integer と確認してから number に変換する。`0` の可否と追加上限は endpoint ごとに定める。
 - `VerificationStatus`: `success | failed | dev_mode | not_run | running`
@@ -238,7 +235,7 @@ telemetry として server に伝えるだけで、送信成功/失敗によっ�
 ### Verification artifact authority と admission
 
 - finalization resource では `result.authority.journal`、verification resource では optional include の
-  `journal.value` が proof-bound public journal の canonical authority。
+  `journal.value` が public journal の canonical authority。receipt との一致は、verifier が検証時に比較して確かめる（mock は対象外）。
 - finalization resource の `result.presentation` と verification resource の `proofAuthority` にある
   `verifiedTally`, `bulletinRoot`, `treeSize`, `sthDigest`, bitmap roots, count fields,
   `inputCommitment` は journal からの response projection/mirror。
@@ -281,12 +278,10 @@ admission 時に検証する。矛盾する値を補正して成功 resource に
 
 ### Bot privacy と scenario evidence
 
-- `GET /sessions/:sessionId/finalizations/:finalizationId/verification` は `botVotes`、bot の `random`、
-  private opening を返さない。
-- browser/CLI 向け route は bot vote opening を返さない。
-- `botVotesSummary.affectedBotIds` は S3/S4 のみ返しうる。S5 では返さない。
-- `affectedBotIds` は配列で、ID は対象 bot vote の `bulletinIndex` と同じ domain（通常 user=0, bot=1..63）。
-- `botVotesSummary.source` は必須。例は `scenario_simulation`。
+- browser/CLI に bot の opening は返さない。verification GET も `botVotes`、bot の `random` を返さない。
+- available 応答の `botVotesSummary` は S3/S4 で必須、他は省略。
+- `affectedBotIds` は対象 bot の `bulletinIndex` 1件（通常1..63）の配列で、`tamperSummary.affectedBotIds` と一致する。
+- `source` は `scenario_simulation`、`total` は 63。
 - これらは教育シナリオ由来の privileged explanation であり、暗号学的 evidence ではない。
 
 ### Bundle と report の公開境界
@@ -320,7 +315,7 @@ admission 時に検証する。矛盾する値を補正して成功 resource に
 }
 ```
 
-body は schema 上省略可能だが、受付条件は解決済み runtime profile によって決まる。
+空 body は `{}` に変換して object schema で検査する。受付条件は runtime profile に従う。
 
 | Runtime profile / target              | セッション作成の受付条件                                                |
 | ------------------------------------- | ----------------------------------------------------------------------- |
@@ -432,7 +427,7 @@ optional で許容するが、現行 handler の保証ではない。
 
 - `X-Session-Capability`
 
-path の `sessionId` が authority であり、認証には `X-Session-Capability` だけを送る。
+path の `sessionId` が authority であり、認証には `X-Session-Capability` だけを送る。セッションがなければ `404 SESSION_NOT_FOUND` を返す。
 
 **Body**
 
@@ -561,7 +556,7 @@ path の `sessionId` が authority であり、認証には `X-Session-Capabilit
 ```
 
 sync `200` と async `202` は同じ strict `FinalizationResource` union を返す。
-`result` は proof-bound `authority`、derived `presentation`、discriminated
+`result` は `authority`、derived `presentation`、discriminated
 `voterEvidence`、`artifactAvailability` の四 partition であり、古い flat result shape は受理しない。
 `journal` は current public journal 全体である。
 この例の UUID/hex は説明用 placeholder。cast proof は user vote だけがある tree size 1 の
@@ -594,8 +589,8 @@ path の `sessionId` が authority である。
 ```
 
 - `finalizationId` は path authority であり、body に重複させない。
-- `reason` は optional、最大 256 chars。
-- async mode が有効で、現在の state が `pending | running`、path の finalization ID が一致する場合だけ受け付ける。
+- `reason` は optional、最大 256（UTF-16 code unit 数）。
+- async mode が有効で、現在の state が `pending | running`、path の finalization ID が一致する場合だけ受け付ける。保存された状態がこの要求の取消（同じ理由と `failedAtMs`）である場合だけ `200`、それ以外は `409`。セッションがなければ `404 SESSION_NOT_FOUND`。
 
 **Wire response 200**
 
@@ -643,7 +638,7 @@ path の `sessionId` が authority である。
 - unsupported/corrupt current artifact は standard fail-closed error envelope になる。
 - GET は保存済みの current state だけを返し、実行基盤の照会・状態更新を行わない。
   保存できなかった failed/timeout を表示用に投影しない。保存状態を検証できなければ fail closed。
-- AWS の未記録 outcome と dispatch timeout は、閲覧とは独立した定期 writer が照合する。
+- AWS の未記録 outcome と dispatch timeout は、閲覧とは独立した定期 writer が照合する。休止中の開発環境では、この定期実行は止まる。
   詳細は [集計照合](../architecture/context-map.md#finalization-reconciliation) を参照。
 
 ### GET `/api/sessions/:sessionId/finalizations/:finalizationId/verification?include=journal`
@@ -661,25 +656,16 @@ path で指定した current finalization の strict verification resource を�
 - 未指定: `journal = { "representation": "omitted" }`
 - `include=journal`: `journal = { "representation": "included", "value": { ... } }`
 
-**Fail-closed wire response 200**
+読み取りに成功した場合だけ `200` と `availability="available"` を返す。
 
-```json
-{
-  "data": {
-    "availability": "unavailable",
-    "finalizationId": "string",
-    "reason": "finalization_not_current",
-    "message": "Requested finalization is not the current finalized authority"
-  },
-  "meta": { "requestId": "trusted-request-id" }
-}
-```
+| 読み取り結果                         | HTTP | エラーコード                    |
+| ------------------------------------ | ---- | ------------------------------- |
+| 指定した集計 ID が現在の集計と異なる | 404  | `VERIFICATION_NOT_FOUND`        |
+| 保存済みの集計・検証証跡が不正       | 500  | `INVALID_FINALIZATION_ARTIFACT` |
+| 自票がない                           | 400  | `USER_NOT_VOTED`                |
 
-`availability="unavailable"` の `reason` は `finalization_not_current |
-user_vote_unavailable`、`availability="corrupt"` の `reason` は `invalid_artifact |
-incomplete_session_authority | session_identity_mismatch | voter_evidence_mismatch`。どちらも
-`finalizationId` と安全な `message` が必須で、UI は成功表示にしてはならない。unknown/malformed
-resource も web admission で `reason="invalid_artifact"` の `corrupt` に畳み込む。
+古い集計 ID の応答には `Cache-Control: no-store` を付ける。内部の理由はログに記録する。読み取り時に作り直した包含証明が投票時の記録と合わない場合は、`200` のまま `voterEvidence.availability="unavailable"` を返す。保存された集計レコード自体を読み込めない場合は `500 INTERNAL_ERROR` を返す。
+UI は古い集計 ID を取得不可、不正な証跡や受理できない応答を破損として扱い、検証の成功表示を解除する。
 
 **Wire response 200（`verification.steps` / `checks` の配列要素のみ抜粋）**
 
@@ -753,7 +739,7 @@ resource も web admission で `reason="invalid_artifact"` の `corrupt` に畳�
         {
           "id": "cast_as_intended",
           "status": "not_run",
-          "inputs": ["user.voteId", "user.commitment"]
+          "inputs": ["user.voteId", "user.commitment", "user.choice", "user.random", "electionId"]
         }
       ],
       "checks": [
@@ -780,8 +766,8 @@ resource も web admission で `reason="invalid_artifact"` の `corrupt` に畳�
         "voteId": "uuid",
         "proof": {
           "leafIndex": 0,
-          "treeSize": 64,
-          "merklePath": ["0x..."],
+          "treeSize": 1,
+          "merklePath": [],
           "bulletinRootAtCast": "0x..."
         }
       }
@@ -797,8 +783,7 @@ resource も web admission で `reason="invalid_artifact"` の `corrupt` に畳�
 - 例の ImageID は説明用であり、実際の guest mapping を示さない。STARK stage の成功には
   `proofAuthority.imageId` と整合する上記の public report が必要で、status だけでは成功にならない。
 - server projection では Cast-as-Intended は client-side authority のため `not_run`。
-- browser は dependency-free な shared local-cast evaluator で local vote opening を評価し、
-  server checks に overlay して shared presentation policy を再評価する。
+- browser は shared local-cast evaluator で opening を検査し、保存した cast record（`voteId` / `bulletinIndex` / `bulletinRootAtCast`）を receipt と比較する。両方の結果を server checks に重ねて shared presentation policy を再評価する。
 - `userVote.vote` と `userVote.random` は返さない。
 - exact proof がない場合は `voterEvidence.availability="unavailable"` と reason を返し、関連 check
   を fail closed にする。
@@ -825,7 +810,7 @@ session/finalization identity は path のみ。body への identity fallback �
 {}
 ```
 
-**Wire response 202（running。再送も同じ）**
+**Wire response 202（新規開始）**
 
 ```json
 {
@@ -839,13 +824,13 @@ session/finalization identity は path のみ。body への identity fallback �
 }
 ```
 
-- `idempotent=true`: 新規実行せず、既存 terminal/running state を返した。
+- running/terminal の再送は `idempotent=true`。AWS では running で送信記録がなければ enqueue する。
 - `estimatedDurationMs` は UI estimate。
-- finalized/current artifact、bundle locator、expected ImageID が揃わない場合は fail closed。
+- 現在の集計の成功結果は必須。bundle locator と expected ImageID は検証の開始・再開時のみ確認する。
 
 terminal な `success | failed | dev_mode` は `200`。`202` は処理受付であり Verified を意味しない。
 形式が正しい古い finalization ID は `409 FINALIZATION_NOT_CURRENT`。
-検証 GET の stale ID は `200` の unavailable 表現、artifact は `404`、observation は `409` を維持する。
+古い ID の検証 GET は `404 VERIFICATION_NOT_FOUND`、artifact GET は `404`、observation POST は `409 VERIFICATION_OBSERVATION_CONFLICT`。
 
 ### POST `/api/sessions/:sessionId/finalizations/:finalizationId/verification/observations`
 
@@ -879,8 +864,7 @@ session/finalization identity は path のみである。
   `success | failed | dev_mode` の terminal state でなければならない。
 - 最初の valid observation を durable に記録する。
 - 同じ fingerprint の再送は idempotent。
-- 同一 finalization に異なる observation、stale finalization、non-terminal finalization は
-  `409 VERIFICATION_OBSERVATION_CONFLICT`。
+- 集計の成功前は `400 SESSION_NOT_FINALIZED`。成功後の stale ID、検証未終了、異なる内容の再送は `409 VERIFICATION_OBSERVATION_CONFLICT`。
 
 **Wire response 200**
 
@@ -895,11 +879,10 @@ session/finalization identity は path のみである。
 
 `status` は `recorded | idempotent`。
 
-UI は verification sequence 完了後、pending check がなく、server payload が検証済みで、表示 verdict が terminal の場合に
-best-effort で送る。network error や API error を理由に displayed verdict を変更せず、送信で vote opening 自体を渡さない。
+UI は sequence 完了後、pending check がなく、server payload が検証済みで STARK 検証状態が terminal なら best-effort で送る。
+送信失敗は表示 verdict に影響しない。vote opening は送らない。
 
-主な state-specific fail-closed error は `SESSION_NOT_FINALIZED`, `USER_NOT_VOTED`,
-`VERIFICATION_OBSERVATION_CONFLICT`。
+検証時に自票がなければ `USER_NOT_VOTED`。
 
 ### GET finalization artifact bundle / report
 
@@ -922,7 +905,7 @@ content と privacy boundary は「Bundle と report の公開境界」に従う
 
 - `X-Session-Capability`
 
-**Wire response 200**
+**Wire response 200（最終ページ、`rootHistory` は末尾1件を抜粋）**
 
 ```json
 {
@@ -948,9 +931,8 @@ content と privacy boundary は「Bundle と report の公開境界」に従う
 
 - `offset` は共通の整数 wire 規則に従う non-negative safe integer。
 - `limit` は positive integer、最大 1000。
-- paging 指定時だけ envelope の `meta.page` に
-  `{ "nextOffset": 20 | null, "hasMore": true | false }` を返す。
-- commitments は bulletin index 順の slice。root/tree size は全体の値。
+- paging 指定時のみ `meta.page` を返す。`hasMore=true` なら `nextOffset` は次の index、末尾なら `null`。
+- commitments は index 順の slice。root/tree size は全体の値で、`rootHistory` は1票につき1件を全件返す。
 
 ### GET `/api/sessions/:sessionId/votes/:voteId/inclusion-proof`
 
@@ -976,8 +958,8 @@ exact CT material がない場合の public error code は `VERIFICATION_FAILED`
     "voteId": "uuid",
     "proof": {
       "leafIndex": 0,
-      "treeSize": 64,
-      "merklePath": ["0x..."],
+      "treeSize": 1,
+      "merklePath": [],
       "bulletinRootAtCast": "0x..."
     }
   },
@@ -991,10 +973,9 @@ exact CT material がない場合の public error code は `VERIFICATION_FAILED`
 
 - `X-Session-Capability`
 
-両 query は共通の整数 wire 規則に従い、
-`0 <= fromTreeSize <= toTreeSize <= currentTreeSize` を要求する。
+両 query は共通の整数 wire 規則に従い、`0 <= fromTreeSize <= toTreeSize <= currentTreeSize` を満たす。
 
-**Wire response 200**
+**Wire response 200（`proofNodes` を抜粋）**
 
 ```json
 {
@@ -1010,9 +991,8 @@ exact CT material がない場合の public error code は `VERIFICATION_FAILED`
 }
 ```
 
-`fromTreeSize=0` と `fromTreeSize=toTreeSize` では proof nodes は空になりうる。
-`oldSubtreeHashes` / `appendSubtreeHashes` は optional debug metadata で、通常の client verification は
-normalized `rootAtFromTreeSize`, `rootAtToTreeSize`, `proofNodes` を使う。
+`proofNodes` は12→64で5件、`fromTreeSize=0` または `fromTreeSize=toTreeSize` で空配列。`fromTreeSize=1` では、先頭の要素が 2 番目の葉そのもの（ハッシュ前の 32 byte）になり、RFC 6962 の表現と異なる。
+`oldSubtreeHashes` / `appendSubtreeHashes` は任意の debug metadata。client は正規化済みの `rootAtFromTreeSize`, `rootAtToTreeSize`, `proofNodes` で検証する。`fromTreeSize=0` の応答は検証の対象外で、付属の verifier はサイズの異なる空の証明を拒否する。
 
 ### GET `/api/sessions/:sessionId/finalizations/current/bitmap-proofs/:kind/:voteIndex`
 
@@ -1023,13 +1003,12 @@ normalized `rootAtFromTreeSize`, `rootAtToTreeSize`, `proofNodes` を使う。
 **Path**
 
 - `voteIndex`: 共通の整数 wire 規則に従う non-negative safe integer。
-  authenticated session user の `userVoteIndex` と同じ値だけを許可
+  `session.voting.userParticipation` の `status` が `cast` で、その `voteIndex` と一致する場合のみ許可。
 - `kind`: required `included | seen`
 
-handler は user vote index に対する proof だけを受け付け、他の index は
-`INVALID_BITMAP_PROOF_REQUEST` で拒否する。1票につき1葉を使い、対象の value と独立した nonce のみを開示する。seed と他票のnonceは返さない。
+他の index は `INVALID_BITMAP_PROOF_REQUEST`。1票1葉で、対象の value と独立した nonce を開示する。seed と他票の nonce は非公開。
 
-**Wire response 200**
+**Wire response 200（`auditPath` を抜粋）**
 
 ```json
 {
@@ -1042,7 +1021,7 @@ handler は user vote index に対する proof だけを受け付け、他の in
 ```
 
 - `leaf.value` は boolean。`leaf.nonce` と `auditPath[].hash` は `0x` なし 64-char hex。
-- `position` は `left | right`。
+- `position` は `left | right`。64票の index 0 では全6件が `right`。
 - server は raw proof material を返す。client は要求 kind / voteIndex と認証済み treeSize / root に対し leaf と proof path を検証する。旧チャンク応答は受け入れない。
 - response は private cache、ETag、`Vary: X-Session-Capability` を使う。matching
   `If-None-Match` には同じ cache header と空 body の `304` を返す。
@@ -1082,7 +1061,7 @@ current session に解決する。optional query は `auditorId` のみ。
 }
 ```
 
-`timestamp` は現行 handler では `session.lastActivity`。
+`timestamp` は `session.voting.lastActivityMs`。
 未 finalized はこの endpoint 固有の `404 SESSION_NOT_FINALIZED`。
 
 External auditor response は flat canonical record
@@ -1092,8 +1071,7 @@ external source では受理しない。
 
 ### GET `/api/sessions/:sessionId/finalizations/current/input-commitment`
 
-finalized session の canonical zkVM input から `inputCommitment` を再計算する hash-only endpoint。
-private input data は返さない。
+集計後の保存票全件から `inputCommitment` だけを返す。除外時は prover 入力の hash と異なる。
 
 **Headers**
 
@@ -1125,6 +1103,6 @@ UI は内部 ID をラベルとして表示する必要はないが、
 | S2  | ユーザーに関する発表結果改ざん |
 | S3  | Bot 票の除外                   |
 | S4  | Bot に関する発表結果改ざん     |
-| S5  | 複合シナリオ（現行は除外中心） |
+| S5  | ランダムに選んだ一票の除外     |
 
 S2/S4 は claimed tally の教育用改ざんであり、zkVM input、journal、receipt は正しい集計を保持する。

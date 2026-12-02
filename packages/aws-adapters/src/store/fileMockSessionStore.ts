@@ -226,8 +226,10 @@ export class FileMockSessionStore
       this.state = admitted;
       this.snapshotAdmissionFailed = false;
     } catch (error) {
+      // JSON.parse errors can quote bytes from the snapshot.
+      const diagnostic = error instanceof SyntaxError ? 'Invalid JSON in sessions.json' : error;
       logger.warn('[FileMockStore] File snapshot failed closed', {
-        error: error instanceof Error ? error.message : String(error),
+        error: diagnostic instanceof Error ? diagnostic.message : String(diagnostic),
       });
       this.state = createEmptyFileStoreState();
       this.snapshotAdmissionFailed = true;
@@ -314,6 +316,11 @@ export class FileMockSessionStore
 
   async createSession(): Promise<SessionIdentityRecord> {
     return this.mutate(() => {
+      if (this.snapshotAdmissionFailed) {
+        throw new Error(
+          'To create a session, remove the rejected sessions.json from the store directory (default .tmp/mock-sessions) or set FILE_MOCK_STORE_DIR to an empty directory.',
+        );
+      }
       const sessionId = asSessionId(
         typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : crypto.randomBytes(16).toString('hex'),
       );
@@ -456,6 +463,9 @@ export class FileMockSessionStore
   override async getCurrentFinalizationRecord(sessionId: SessionId): Promise<FinalizationRecord | null> {
     await Promise.resolve();
     this.ensureFresh();
+    if (!this.snapshotAdmissionFailed && !this.state.identityRecords.has(sessionId)) {
+      return null;
+    }
     this.requireIdentity(sessionId);
     return this.currentFinalization(sessionId);
   }

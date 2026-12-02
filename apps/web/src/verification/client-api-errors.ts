@@ -86,6 +86,7 @@ export function resolveVerificationClientApiError(
 
 export function resolveVerificationUnavailableError(options: {
   code: 'VERIFICATION_UNAVAILABLE' | 'INVALID_VERIFICATION_ARTIFACT';
+  responseStatus: number;
   message: string;
   sessionIdentity?: SessionIdentity | null;
 }): VerificationClientApiError {
@@ -93,7 +94,7 @@ export function resolveVerificationUnavailableError(options: {
   return new VerificationClientApiError(options.message, {
     code: options.code,
     invalidation: 'clear_finalized_projection',
-    responseStatus: 200,
+    responseStatus: options.responseStatus,
   });
 }
 

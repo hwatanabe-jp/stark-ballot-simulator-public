@@ -92,14 +92,21 @@ export const ja = {
           generic: '検証中にエラーが発生しました。時間をおいて再度お試しください。',
         },
         notes: {
+          castRecordMismatch:
+            'このブラウザが保存した投票時の記録（voteId / bulletinIndex / bulletinRootAtCast）が、サーバーが検証に使った記録と一致しません。',
+          castRecordMissing: 'このブラウザに投票時の記録がないため、サーバーの記録と照合できません。',
+          sessionTreeHead: '照合先は、このサーバーが公開するツリーヘッドです。',
           myVoteIncluded: {
-            excluded: '集計に除外レコードがあるため、個別の包含証明は利用できません。',
+            excluded:
+              '集計に除外されたレコードがあります。あなたの index がその中に含まれるかは、確認できませんでした。',
+            excludedCauseUnknown:
+              'あなたの index は集計対象に含まれていません。prover に提示されなかったのか、提示されて無効になったのかは、この証拠からは分かりません。',
             notPresented: 'あなたの index は最終集計入力で prover に提示されていませんでした。',
             presentedButInvalid: 'あなたの index は prover に提示されましたが、検証に失敗して除外されました。',
             proofUnavailable: 'この環境ではビットマップ証明の素材が利用できません。',
             missingReceipt: '投票レシート情報が不足しているため、ビットマップ証明を実行できません。',
             leafEvidence:
-              'この証明は32-byteのbitmap leafを認証し、UIはその leaf のうちあなたの bit だけを読み取ります。',
+              'サーバーが、あなたの index の 1 bit について、計上ビットマップルートに対する Merkle 証明を検証します。',
           },
         },
         categories: {
@@ -128,7 +135,7 @@ export const ja = {
               },
               inclusionProof: 'Inclusion proof 検証（CTスタイル / RFC 6962ベース）',
               consistencyProof: 'Consistency proof 検証（split-view 対策）',
-              sthThirdParty: 'STH 検証（第三者一致）',
+              sthThirdParty: 'STH 検証（設定した照合先と一致）',
             },
           },
           countedAsRecorded: {
@@ -144,7 +151,7 @@ export const ja = {
               electionManifestConsistent: 'Election manifest 整合（設定ハッシュ）',
               closeStatementConsistent: 'Close statement 整合（STH digest）',
               myVoteIncluded: '選択された投票 bit の認証（bitmap leaf proof）',
-              inputCommitmentMatch: 'inputCommitment 生成（index順）',
+              inputCommitmentMatch: 'inputCommitment 再計算一致（公開入力・index順）',
             },
           },
           starkVerification: {
@@ -167,11 +174,13 @@ export const ja = {
         inProgressMain: '検証を実行中です。',
         inProgressSub: '完了するとこのページに結果が表示されます。',
         missingEvidenceMain: '必要なデータが不足しているため、検証を完了できませんでした。',
-        verifiedWithLimitationsMain: '一部の追加検証が利用できないため、制約付きで検証が完了しました。',
+        verifiedWithLimitationsMain: '制約付きで検証が完了しました。追加の照合に、未実行または不合格のものがあります。',
         userVoteExcludedMain: '検証未成立です。',
         userVoteExcludedSub: 'あなたの投票は最終集計に含まれていません。',
         userVoteMissingSub: 'あなたの投票は最終集計から欠落している可能性があります。',
         userVoteInvalidSub: 'あなたの投票は集計時に無効化されました。',
+        userVoteProofFailedSub:
+          'あなたの投票についての証明を検証できなかったため、集計に含まれたかどうかは分かりません。',
         votesExcludedMain: '検証未成立です。',
         votesExcludedSub:
           'いくつかの票が集計から除外されています。あなたの投票は集計に含まれていますが、全体結果は完全には検証できません。',
@@ -312,8 +321,8 @@ export const ja = {
     s3Description: '1体のボット投票を集計から除外します（シミュレーション）',
     s4: '1体のボットの投票に関する発表結果を改ざんする',
     s4Description: '1体のボットが選んだ選択肢の集計結果のみを改ざんします。個票は特定しません',
-    s5: 'ランダムエラー注入',
-    s5Description: 'ランダムに1票を除外または再集計します',
+    s5: 'ランダムに選んだ1票を除外する',
+    s5Description: 'ランダムに選んだ1票を集計から除外します',
   },
   infographic: {
     problemSolution: {

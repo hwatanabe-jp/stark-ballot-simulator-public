@@ -165,29 +165,29 @@ describe.each(['sync', 'async'] as const)('publishVerificationBundleArtifacts (%
         success: true,
       })
       .mockResolvedValueOnce({
-        bucket: 'test-bucket',
-        key: 'uploads/verification.json',
-        uploadedAtMs: 1735689600000,
         success: false,
-        error: 'denied',
+        error: 'AccessDenied',
       });
 
     await expect(uploadVerificationBundleToS3(targetProfile, bundleDir, sessionId, finalizationId)).rejects.toThrow(
-      'Target AWS runtime verification report upload failed: denied',
+      'Target AWS runtime verification report upload failed: AccessDenied',
     );
     expect(loggerWarnSpy.mock.calls).toEqual([
-      ['[Bundle] Verification report upload failed: denied'],
-      ['[Bundle] Verification report upload skipped:', 'Target AWS runtime verification report upload failed: denied'],
+      ['[Bundle] Verification report upload failed: AccessDenied'],
+      [
+        '[Bundle] Verification report upload skipped:',
+        'Target AWS runtime verification report upload failed: AccessDenied',
+      ],
     ]);
     expect(loggerErrorSpy).toHaveBeenCalledExactlyOnceWith(
       '[Bundle] S3 upload error:',
-      'Target AWS runtime verification report upload unavailable: Target AWS runtime verification report upload failed: denied',
+      'Target AWS runtime verification report upload unavailable: Target AWS runtime verification report upload failed: AccessDenied',
     );
   });
 
   it.each([
-    ['included-bitmap.json', 'Target AWS runtime included bitmap upload failed: denied'],
-    ['seen-bitmap.json', 'Target AWS runtime seen bitmap upload failed: denied'],
+    ['included-bitmap.json', 'Target AWS runtime included bitmap upload failed: AccessDenied'],
+    ['seen-bitmap.json', 'Target AWS runtime seen bitmap upload failed: AccessDenied'],
   ])('fails closed when target runtime %s upload fails', async (failedFileName, expectedMessage) => {
     const loggerWarnSpy = captureExpectedWarnings();
     const loggerErrorSpy = captureExpectedErrors();
@@ -197,14 +197,12 @@ describe.each(['sync', 'async'] as const)('publishVerificationBundleArtifacts (%
     await writeUploadBundleWithPrivateSidecars(bundleDir);
 
     const { uploadFileToS3 } = await import('@stark-ballot/aws-adapters/aws/s3-upload');
-    vi.mocked(uploadFileToS3).mockImplementation(({ filePath }: { filePath: string }) =>
-      Promise.resolve({
-        bucket: 'test-bucket',
-        key: `uploads/${path.basename(filePath)}`,
-        uploadedAtMs: 1735689600000,
-        success: path.basename(filePath) !== failedFileName,
-        ...(path.basename(filePath) === failedFileName ? { error: 'denied' } : {}),
-      }),
+    vi.mocked(uploadFileToS3).mockImplementation(({ filePath }) =>
+      Promise.resolve(
+        path.basename(filePath) === failedFileName
+          ? { success: false, error: 'AccessDenied' }
+          : { success: true, bucket: '', key: `uploads/${path.basename(filePath)}`, uploadedAtMs: 1735689600000 },
+      ),
     );
 
     await expect(uploadVerificationBundleToS3(targetProfile, bundleDir, sessionId, finalizationId)).rejects.toThrow(
@@ -212,7 +210,7 @@ describe.each(['sync', 'async'] as const)('publishVerificationBundleArtifacts (%
     );
     const label = failedFileName === 'included-bitmap.json' ? 'Included bitmap' : 'Seen bitmap';
     expect(loggerWarnSpy.mock.calls).toEqual([
-      [`[Bundle] ${label} upload failed: denied`],
+      [`[Bundle] ${label} upload failed: AccessDenied`],
       [`[Bundle] ${label} upload failed:`, expectedMessage],
     ]);
     expect(loggerErrorSpy).toHaveBeenCalledExactlyOnceWith('[Bundle] S3 upload error:', expectedMessage);

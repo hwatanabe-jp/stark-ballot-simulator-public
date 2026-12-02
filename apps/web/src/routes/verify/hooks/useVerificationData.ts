@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { VerificationResource } from '@stark-ballot/api-contract/schemas/verification';
+
 import type { VerificationRequest } from './useVerificationSession';
 import type { SessionIdentity } from '@stark-ballot/web/session';
 import {
@@ -23,9 +23,12 @@ import {
 } from '@stark-ballot/web/verification/client-api-errors';
 import type { VerificationPayload } from '../lib/verification-data';
 import { projectVerificationResource, resolveBundleCandidate } from '../lib/verification-data';
-import { admitVerificationResourceSnapshot } from '../lib/verification-response-admission';
+import {
+  admitVerificationResourceSnapshot,
+  type VerificationReadResult,
+} from '@stark-ballot/web/api/verification-read';
 import { readPublicRuntimeEnv } from '@stark-ballot/runtime-config/env/public-runtime-config';
-import { resolveConfiguredSthSources } from '@stark-ballot/web/verification/sthSources';
+import { resolveConfiguredSthSources } from '@stark-ballot/web/api/sthSources';
 
 interface UseVerificationDataOptions {
   beginRequest: () => VerificationRequest;
@@ -35,16 +38,18 @@ interface UseVerificationDataOptions {
 function resolveFailClosedResourceError(
   availability: 'unavailable' | 'corrupt',
   message: string,
+  responseStatus: number,
   sessionIdentity: SessionIdentity | null,
 ): Error {
   return resolveVerificationUnavailableError({
     code: availability === 'unavailable' ? 'VERIFICATION_UNAVAILABLE' : 'INVALID_VERIFICATION_ARTIFACT',
     message,
+    responseStatus,
     sessionIdentity,
   });
 }
 
-function projectForView(resource: VerificationResource, readSession: VerificationRequest['readSession']) {
+function projectForView(resource: VerificationReadResult, readSession: VerificationRequest['readSession']) {
   const current = readSession({ bindCastEvidence: true });
   if (!current) return null;
   return projectVerificationResource(resource, current, {
@@ -165,7 +170,12 @@ export function useVerificationData({ beginRequest, resolveSessionErrorMessage }
         const projection = projectForView(outcome.resource, request.readSession);
         if (!projection) return null;
         if (projection.availability !== 'available') {
-          throw resolveFailClosedResourceError(projection.availability, projection.message, session);
+          throw resolveFailClosedResourceError(
+            projection.availability,
+            projection.message,
+            projection.responseStatus,
+            session,
+          );
         }
         saveVerificationKnowledge(projection.data, session.sessionId);
         latestSnapshotAtRef.current = Math.max(latestSnapshotAtRef.current, Date.now());
